@@ -205,6 +205,12 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setWindowTitle("WoW Translator")
         self.cfg = core.load_config()
+        core.setup_logging(bool(self.cfg.get("debug")))
+        import sys as _sys
+        _sys.excepthook = lambda *a: core.log.error(
+            "необработанное исключение", exc_info=a)
+        core.log.info("Qt UI, source=%s translator=%s",
+                      self.cfg.get("source"), self.cfg.get("translator"))
         self.q = queue.Queue()
         self.history = []
         self._uid_seq = 0
@@ -693,6 +699,13 @@ class Overlay(QWidget):
             if region:
                 l, t, r, b = region
                 hwnd, title = core.top_window_at((l + r) // 2, (t + b) // 2)
+                if hwnd:
+                    import ctypes
+                    pid = ctypes.c_ulong()
+                    core.user32.GetWindowThreadProcessId(
+                        hwnd, ctypes.byref(pid))
+                    if pid.value == os.getpid():
+                        hwnd, title = None, ""  # не привязываемся к самим себе
                 if hwnd and title:
                     ox, oy = core.client_origin(hwnd)
                     self.cfg["window_title"] = title
@@ -777,12 +790,11 @@ class Overlay(QWidget):
                 self._pin_hidden = False
                 self.show()
             return
-        title = self.cfg.get("window_title") or "World of Warcraft"
         hw = self._pin_hwnd
-        # кэш перепроверяем по заголовку: hwnd мог достаться чужому окну
+        # кэш перепроверяем: hwnd мог достаться чужому окну
         if not (hw and core.user32.IsWindow(hw)
-                and title.lower() in core.get_window_title(hw).lower()):
-            hw = core.find_window_by_title(title)
+                and core.window_process_exe(hw).startswith("wow")):
+            hw = core.find_game_window(self.cfg.get("window_title"))
             self._pin_hwnd = hw
         show = True
         if hw:

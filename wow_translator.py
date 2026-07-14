@@ -40,9 +40,27 @@ except Exception:
 import tkinter as tk
 from tkinter import filedialog, font as tkfont
 
+import logging
+import logging.handlers
 import math
 
 from PIL import Image, ImageChops, ImageDraw, ImageGrab, ImageOps, ImageTk
+
+log = logging.getLogger("wowtr")
+
+
+def setup_logging(debug=False):
+    """Файловый лог рядом с конфигом: translator.log (ротация 500 КБ x2)."""
+    path = APP_DIR / "translator.log"
+    handler = logging.handlers.RotatingFileHandler(
+        path, maxBytes=500_000, backupCount=2, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s %(levelname).1s %(message)s", datefmt="%H:%M:%S"))
+    root = logging.getLogger()
+    root.handlers.clear()
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG if debug else logging.INFO)
+    log.info("=== запуск, debug=%s ===", debug)
 
 # в собранном exe (PyInstaller) конфиг живёт рядом с exe, не во временной папке
 if getattr(sys, "frozen", False):
@@ -512,6 +530,7 @@ def translate_for_tabs(cfg, meta, body, notify):
         try:
             res = translator_for(cfg, prov, cfg["incoming_target"]).translate(body)
         except Exception as e:
+            log.warning("перевод (%s) не удался: %s", prov, e)
             notify(f"перевод недоступен: {e}")
             continue
         if res and normalize_line(res) != normalize_line(body):
@@ -593,6 +612,15 @@ def find_window_by_title(title):
         if window_process_exe(hwnd).startswith("wow"):
             return hwnd
     return matches[0][0]
+
+
+def find_game_window(title_hint=None):
+    """Окно самой игры (процесс wow*.exe); title_hint — лишь подсказка."""
+    for title in filter(None, [title_hint, "World of Warcraft"]):
+        hwnd = find_window_by_title(title)
+        if hwnd and window_process_exe(hwnd).startswith("wow"):
+            return hwnd
+    return None
 
 
 def top_window_at(x, y):
@@ -994,6 +1022,7 @@ class CaptureWorker(threading.Thread):
     def _notify(self, text):
         if text != self._last_status:
             self._last_status = text
+            log.info("%s: %s", type(self).__name__, text)
             self.out.put(("status", text))
 
     def run(self):
@@ -1013,6 +1042,7 @@ class CaptureWorker(threading.Thread):
             try:
                 self._cycle(loop, ocr, region)
             except Exception as e:
+                log.exception("CaptureWorker: ошибка цикла")
                 self.out.put(("status", f"ошибка цикла: {e}"))
             # выдерживаем интервал с учётом времени самого цикла
             elapsed = time.monotonic() - started
@@ -1204,6 +1234,7 @@ class LogTailWorker(threading.Thread):
     def _notify(self, text):
         if text != self._last_status:
             self._last_status = text
+            log.info("%s: %s", type(self).__name__, text)
             self.out.put(("status", text))
 
     def reset(self):
@@ -1218,6 +1249,7 @@ class LogTailWorker(threading.Thread):
             try:
                 self._tail()
             except Exception as e:
+                log.exception("LogTailWorker: ошибка чтения")
                 self._notify(f"ошибка чтения лога: {e}")
             self.stop_event.wait(0.5)
 
@@ -1335,6 +1367,7 @@ class AddonBridgeWorker(threading.Thread):
     def _notify(self, text):
         if text != self._last_status:
             self._last_status = text
+            log.info("%s: %s", type(self).__name__, text)
             self.out.put(("status", text))
 
     def run(self):
@@ -1345,16 +1378,16 @@ class AddonBridgeWorker(threading.Thread):
             try:
                 self._cycle()
             except Exception as e:
+                log.exception("AddonBridgeWorker: ошибка цикла")
                 self._notify(f"ошибка моста: {e}")
             self.stop_event.wait(0.3)
 
     def _cycle(self):
-        title = self.cfg.get("window_title") or "World of Warcraft"
         if not (self._hwnd and user32.IsWindow(self._hwnd)
-                and title.lower() in get_window_title(self._hwnd).lower()):
-            self._hwnd = find_window_by_title(title)
+                and window_process_exe(self._hwnd).startswith("wow")):
+            self._hwnd = find_game_window(self.cfg.get("window_title"))
         if not self._hwnd:
-            self._notify(f"окно «{title}» не найдено — жду")
+            self._notify("окно игры (wow*.exe) не найдено — жду")
             return
         if user32.IsIconic(self._hwnd):
             self._notify("окно игры свёрнуто — жду")
@@ -1376,6 +1409,8 @@ class AddonBridgeWorker(threading.Thread):
                     self._anchor = None
             if self._anchor is None:
                 candidates = self._find_anchor(px, img)
+                log.info("bridge: скан кадра %sx%s, кандидатов: %s",
+                         img.width, img.height, len(candidates))
                 if not candidates:
                     self._notify("мост не найден — в игре включён аддон ChatBridge?")
                     return
@@ -1499,6 +1534,8 @@ class AddonBridgeWorker(threading.Thread):
         if x != checksum:
             return []  # кадр пойман посреди перерисовки — возьмём следующий
         self.last_seq = seq
+        log.debug("bridge: seq=%s cols=%s rows=%s payload=%s байт",
+                  seq, cols, rows, length)
         self._notify("мост активен — читаю чат из аддона")
 
         parsed = []

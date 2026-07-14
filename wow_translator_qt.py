@@ -965,12 +965,19 @@ class Overlay(QWidget):
 
     def paintEvent(self, e):
         from PySide6.QtGui import QPainter, QBrush
+        alpha = getattr(self, "_bg_alpha", 245)
+        if alpha <= 0:
+            return  # полная прозрачность — подложки нет вовсе
+        rect = self.rect()
+        # в полупрозрачном режиме подложка начинается под кнопками:
+        # кнопки «парят» сами по себе, без общей плашки
+        if int(self.cfg.get("ghost") or 0) == 1 and hasattr(self, "bar_wrap"):
+            rect = rect.adjusted(0, self.bar_wrap.geometry().bottom() + 4, 0, 0)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        c = QColor(20, 20, 25, getattr(self, "_bg_alpha", 245))
-        p.setBrush(QBrush(c))
+        p.setBrush(QBrush(QColor(20, 20, 25, alpha)))
         p.setPen(Qt.NoPen)
-        p.drawRoundedRect(self.rect(), 8, 8)
+        p.drawRoundedRect(rect, 8, 8)
 
     def toggle_mutes(self):
         self.cfg["mutes_enabled"] = not self.cfg.get("mutes_enabled", True)

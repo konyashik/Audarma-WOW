@@ -85,9 +85,7 @@ class SettingsDialog(Dark):
         self._key_row(box, "DeepL ключ:", "deepl_api_key",
                       "ключ на deepl.com/pro-api; 500 тыс. знаков/мес бесплатно",
                       self._check_deepl)
-        self._key_row(box, "Gemini ключ:", "gemini_api_key",
-                      "ключ на aistudio.google.com/apikey; ~1500 переводов/день",
-                      self._check_gemini)
+        self._gemini_keys_section(box)
 
         # --- вид ---
         header(box, "ВИД")
@@ -237,6 +235,108 @@ class SettingsDialog(Dark):
     def _check_gemini(key):
         ok, msg = core.gemini_check_key(key)
         return ok, {}, msg
+
+    # --- пул ключей Gemini ---
+
+    def _gemini_keys_section(self, box):
+        hint = QLabel("Gemini ключи (aistudio.google.com/apikey): при лимите "
+                      "одного берётся следующий. ~1500 переводов/день на ключ.")
+        hint.setStyleSheet("color:#555;")
+        box.addWidget(hint)
+        self.gem_box = QVBoxLayout()
+        box.addLayout(self.gem_box)
+        keys = self.cfg.get("gemini_api_keys") or []
+        for k in (keys if keys else [""]):
+            self._gemini_key_row(k)
+        addb = QPushButton("＋ ключ Gemini")
+        addb.clicked.connect(lambda: self._gemini_key_row("", focus=True))
+        box.addWidget(addb, 0, Qt.AlignLeft)
+
+    def _save_gemini_keys(self):
+        keys = []
+        for edit in getattr(self, "_gem_edits", []):
+            try:
+                v = edit.text().strip()
+            except RuntimeError:  # виджет удалён
+                continue
+            if v and v not in keys:
+                keys.append(v)
+        self.cfg["gemini_api_keys"] = keys
+        self.cfg["gemini_api_key"] = keys[0] if keys else ""
+        core.save_config(self.cfg)
+        core.reset_translator_cache()
+
+    def _gemini_key_row(self, value, focus=False):
+        if not hasattr(self, "_gem_edits"):
+            self._gem_edits = []
+        row = QHBoxLayout()
+        lbl = QLabel(f"ключ #{len(self._gem_edits) + 1}:")
+        lbl.setFixedWidth(80)
+        row.addWidget(lbl)
+        edit = QLineEdit(value)
+        edit.setEchoMode(QLineEdit.Password)
+        edit.editingFinished.connect(self._save_gemini_keys)
+        self._gem_edits.append(edit)
+        row.addWidget(edit, 1)
+        eye = QPushButton("👁")
+        eye.setFixedWidth(30)
+
+        def toggle_eye():
+            hidden = edit.echoMode() == QLineEdit.Password
+            edit.setEchoMode(QLineEdit.Normal if hidden else QLineEdit.Password)
+
+        eye.clicked.connect(toggle_eye)
+        row.addWidget(eye)
+        result = QLabel("")
+        result.setStyleSheet("color:#555;")
+        result.setFixedWidth(150)
+        check = QPushButton("Проверить")
+        check.setStyleSheet(f"background:{ACCENT};")
+
+        def run_check():
+            key = edit.text().strip()
+            if not key:
+                result.setText("введи ключ")
+                return
+            result.setText("проверяю…")
+
+            def work():
+                ok, msg = core.gemini_check_key(key)
+
+                def apply():
+                    if ok:
+                        self._save_gemini_keys()
+                    result.setText(msg if not ok else "ключ рабочий ✓")
+                    result.setStyleSheet(
+                        "color:#58c470;" if ok else "color:#e05555;")
+
+                self._run_in_gui.emit(apply)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        check.clicked.connect(run_check)
+        edit.returnPressed.connect(run_check)
+        row.addWidget(check)
+        rm = QPushButton("✕")
+        rm.setFixedWidth(28)
+        rm.setStyleSheet("color:#c66;")
+
+        def remove():
+            if edit in self._gem_edits:
+                self._gem_edits.remove(edit)
+            for i in reversed(range(row.count())):
+                w = row.itemAt(i).widget()
+                if w:
+                    w.deleteLater()
+            self.gem_box.removeItem(row)
+            self._save_gemini_keys()
+
+        rm.clicked.connect(remove)
+        row.addWidget(rm)
+        row.addWidget(result)
+        self.gem_box.addLayout(row)
+        if focus:
+            edit.setFocus()
 
 
 class StyleDialog(Dark):

@@ -248,7 +248,8 @@ class Overlay(QWidget):
         self._limits_save = 0
 
     def _gemini_in_use(self):
-        if not self.cfg.get("gemini_api_key", "").strip():
+        if not (self.cfg.get("gemini_api_keys")
+                or self.cfg.get("gemini_api_key", "").strip()):
             return False
         if self.cfg.get("translator") == "gemini":
             return True
@@ -259,14 +260,17 @@ class Overlay(QWidget):
         if not self._gemini_in_use():
             self.limit_lbl.setText("")
             return
+        nk = max(1, len(self.cfg.get("gemini_api_keys") or []))
         rpm, day, cooldown = core.gemini_stats()
         if cooldown > 0:
             self.limit_lbl.setText(f"G ⏳{int(cooldown)}с")
             self.limit_lbl.setStyleSheet(
                 "color:#e05555; background:transparent; padding-right:2px;")
         else:
-            self.limit_lbl.setText(f"G {rpm}/15 · {day}/1500")
-            warn = rpm >= 12 or day >= 1300
+            suffix = f" ×{nk}" if nk > 1 else ""
+            self.limit_lbl.setText(
+                f"G {rpm}/{15 * nk} · {day}/{1500 * nk}{suffix}")
+            warn = rpm >= 12 * nk or day >= 1300 * nk
             self.limit_lbl.setStyleSheet(
                 f"color:{'#e0b23f' if warn else '#888'};"
                 "background:transparent; padding-right:2px;")

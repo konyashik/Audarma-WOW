@@ -82,7 +82,8 @@ DEFAULT_CONFIG = {
     "translator": "google",    # "google", "deepl" или "gemini"
     "deepl_api_key": "",       # ключ с deepl.com/pro-api (для translator=deepl)
     "deepl_endpoint": None,    # хост API, определяется кнопкой «Проверить»
-    "gemini_api_key": "",      # ключ с aistudio.google.com/apikey
+    "gemini_api_key": "",      # (legacy) первый ключ — для совместимости
+    "gemini_api_keys": [],     # пул ключей: при лимите одного берём следующий
     "gemini_model": None,      # None = gemini-flash-lite-latest
     "opacity": 0.92,
     "upscale": 2,              # OCR заметно лучше читает мелкий шрифт после увеличения
@@ -256,6 +257,14 @@ def load_config():
                 "color": str(h.get("color") or "#ffd54a"),
             })
     cfg["highlights"] = hls
+    # миграция одиночного ключа Gemini в пул
+    keys = [str(k).strip() for k in (cfg.get("gemini_api_keys") or [])
+            if str(k).strip()]
+    legacy = str(cfg.get("gemini_api_key") or "").strip()
+    if legacy and legacy not in keys:
+        keys.insert(0, legacy)
+    cfg["gemini_api_keys"] = keys
+    cfg["gemini_api_key"] = keys[0] if keys else ""
     mutes = []
     for m in cfg.get("mutes") or []:
         if isinstance(m, dict) and m.get("words"):
@@ -473,25 +482,31 @@ GEMINI_PROMPT = (
 )
 
 
+_gemini_key_cd = {}  # ключ -> до какого времени на кулдауне (после 429)
+
+
 class GeminiProvider:
-    """Google Gemini: нейроперевод с WoW-промптом. Ключ — aistudio.google.com."""
+    """Google Gemini: нейроперевод с WoW-промптом. Пул ключей: при лимите
+    одного берётся следующий; исчерпаны все — ошибка (снаружи фолбэк)."""
 
     LANGS = {"ru": "русский", "en": "английский"}
 
-    def __init__(self, target, api_key, model=None):
-        self.key = api_key.strip()
+    def __init__(self, target, api_keys, model=None):
+        if isinstance(api_keys, str):
+            api_keys = [api_keys]
+        self.keys = [k.strip() for k in api_keys if k and k.strip()]
         self.model = (model or "gemini-flash-lite-latest").strip()
         self.prompt = GEMINI_PROMPT.format(
             lang=self.LANGS.get(target.lower(), target))
         self.url = ("https://generativelanguage.googleapis.com/v1beta/models/"
                     f"{self.model}:generateContent")
 
-    def translate(self, text):
+    def _request(self, key, text):
         import requests
 
         r = requests.post(
             self.url,
-            headers={"x-goog-api-key": self.key,
+            headers={"x-goog-api-key": key,
                      "Content-Type": "application/json"},
             json={
                 "system_instruction": {"parts": [{"text": self.prompt}]},
@@ -502,16 +517,35 @@ class GeminiProvider:
             timeout=15,
         )
         gemini_note_call(r.status_code == 200)
-        if r.status_code in (400, 401, 403):
-            raise RuntimeError("Gemini: ключ не принят (проверь в настройках)")
-        if r.status_code == 429:
-            raise RuntimeError("Gemini: упёрлись в лимит запросов, подожди")
-        r.raise_for_status()
-        data = r.json()
-        try:
-            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        except (KeyError, IndexError):
-            raise RuntimeError("Gemini: пустой ответ (сработал фильтр?)")
+        return r
+
+    def translate(self, text):
+        if not self.keys:
+            raise RuntimeError("Gemini: ключи не заданы")
+        now = time.time()
+        last_error = None
+        for i, key in enumerate(self.keys):
+            if _gemini_key_cd.get(key, 0) > now:
+                continue
+            r = self._request(key, text)
+            if r.status_code == 429:
+                _gemini_key_cd[key] = now + 60
+                last_error = "Gemini: лимит запросов"
+                log.info("gemini: ключ #%d в лимите, пробую следующий", i + 1)
+                continue
+            if r.status_code in (400, 401, 403):
+                last_error = f"Gemini: ключ #{i + 1} не принят"
+                log.warning(last_error)
+                continue
+            r.raise_for_status()
+            data = r.json()
+            try:
+                return data["candidates"][0]["content"]["parts"][0][
+                    "text"].strip()
+            except (KeyError, IndexError):
+                raise RuntimeError("Gemini: пустой ответ (сработал фильтр?)")
+        raise RuntimeError(
+            (last_error or "Gemini: все ключи на кулдауне") + " (все ключи)")
 
 
 # ---- учёт лимитов Gemini (фри-тир: ~15 запросов/мин, ~1500/день по PT) ----
@@ -584,7 +618,8 @@ def effective_provider(cfg, name):
     name = name or cfg.get("translator", "google")
     if name == "deepl" and not cfg.get("deepl_api_key", "").strip():
         return "google"
-    if name == "gemini" and not cfg.get("gemini_api_key", "").strip():
+    if name == "gemini" and not (cfg.get("gemini_api_keys")
+                                 or cfg.get("gemini_api_key", "").strip()):
         return "google"
     return name
 
@@ -597,8 +632,8 @@ def translator_for(cfg, prov, target):
             t = DeepLProvider(target, cfg["deepl_api_key"],
                               host=cfg.get("deepl_endpoint"))
         elif prov == "gemini":
-            t = GeminiProvider(target, cfg["gemini_api_key"],
-                               model=cfg.get("gemini_model"))
+            keys = cfg.get("gemini_api_keys") or [cfg.get("gemini_api_key", "")]
+            t = GeminiProvider(target, keys, model=cfg.get("gemini_model"))
         else:
             t = GoogleProvider(target)
         _translator_cache[key] = t

@@ -282,7 +282,7 @@ class Overlay(QWidget):
     def _build_icons(self):
         self.icons = {}
         for name in ("plug", "play", "pause", "search", "mountain", "drop",
-                     "pin", "clear", "gear", "close"):
+                     "funnel", "pin", "clear", "gear", "close"):
             self.icons[name] = QIcon(pil_pixmap(core.draw_ui_icon(name, 18)))
 
     # ---------- UI ----------
@@ -317,6 +317,10 @@ class Overlay(QWidget):
         bar.addWidget(self.dungeon_btn)
         self.ghost_btn = self._btn("drop", "Фон: полный / полупрозрачный / прозрачный", self.toggle_ghost)
         bar.addWidget(self.ghost_btn)
+        self.mute_btn = self._btn("funnel", "Фильтр сообщений вкл/выкл",
+                                  self.toggle_mutes, True)
+        self.mute_btn.setChecked(bool(self.cfg.get("mutes_enabled", True)))
+        bar.addWidget(self.mute_btn)
         self.pin_btn = self._btn("pin", "Прятаться вместе с игрой", self.toggle_pinned, True)
         self.pin_btn.setChecked(bool(self.cfg.get("pinned")))
         bar.addWidget(self.pin_btn)
@@ -835,6 +839,15 @@ class Overlay(QWidget):
         p.setBrush(QBrush(c))
         p.setPen(Qt.NoPen)
         p.drawRoundedRect(self.rect(), 8, 8)
+
+    def toggle_mutes(self):
+        self.cfg["mutes_enabled"] = not self.cfg.get("mutes_enabled", True)
+        core.save_config(self.cfg)
+        self.mute_btn.setChecked(bool(self.cfg["mutes_enabled"]))
+        n = sum(1 for r in self.cfg.get("mutes", []) if r.get("on", True))
+        self.set_status(
+            f"фильтр включён ({n} правил)" if self.cfg["mutes_enabled"]
+            else "фильтр выключен — показывается всё")
 
     def toggle_pinned(self):
         self.cfg["pinned"] = not self.cfg.get("pinned")

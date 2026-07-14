@@ -97,6 +97,7 @@ DEFAULT_CONFIG = {
     "chat_styles": {},         # {тип: {bold, italic}} — начертание по типу
     "highlights": [],          # [{words: [...], color: "#ffd54a"}]
     "mutes": [],               # [{words: [...], on: True}] — скрывать сообщения
+    "mutes_enabled": True,     # общий выключатель фильтра (кнопка-воронка)
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 
@@ -322,6 +323,8 @@ _mute_re = None
 def mute_match(cfg, text):
     """True, если текст попадает под фильтр «не показывать» (точное слово)."""
     global _mute_key, _mute_re
+    if not cfg.get("mutes_enabled", True):
+        return False
     rules = tuple(
         tuple(r["words"]) for r in cfg.get("mutes") or []
         if r.get("on", True) and r.get("words")
@@ -854,6 +857,13 @@ def draw_ui_icon(name, px):
         d.rounded_rectangle((S * 0.18, S * 0.30, S * 0.82, S * 0.64),
                             radius=S * 0.10, fill=col)
         d.rectangle((S * 0.45, S * 0.64, S * 0.55, S * 0.92), fill=col)
+    elif name == "funnel":  # воронка — фильтр сообщений
+        col = "#c9a15e"
+        d.polygon([(S * 0.10, S * 0.10), (S * 0.90, S * 0.10),
+                   (S * 0.60, S * 0.48), (S * 0.60, S * 0.86),
+                   (S * 0.40, S * 0.74), (S * 0.40, S * 0.48)], fill=col)
+        d.line((S * 0.10, S * 0.10, S * 0.90, S * 0.10), fill="#e0bd7e",
+               width=max(3, int(S * 0.08)))
     elif name == "pin":  # булавка — сворачиваться вместе с игрой
         d.ellipse((S * 0.30, S * 0.06, S * 0.70, S * 0.30), fill="#e07070")
         d.rectangle((S * 0.42, S * 0.22, S * 0.58, S * 0.52), fill="#c95f5f")

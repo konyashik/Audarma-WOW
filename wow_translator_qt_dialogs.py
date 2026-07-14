@@ -117,14 +117,17 @@ class SettingsDialog(Dark):
         box.addLayout(srow2)
 
         # --- каналы ---
-        header(box, "КАНАЛЫ И ВКЛАДКИ")
+        header(box, "КАНАЛЫ, ФИЛЬТР И ВКЛАДКИ")
         crow = QHBoxLayout()
         bch = QPushButton("Каналы перевода…")
         bch.clicked.connect(self.owner.open_channels)
         bdg = QPushButton("Данжи и аббревиатуры…")
         bdg.clicked.connect(lambda: DungeonsDialog(self.owner).exec())
+        bmt = QPushButton("Фильтр сообщений…")
+        bmt.clicked.connect(lambda: MuteDialog(self.owner).exec())
         crow.addWidget(bch)
         crow.addWidget(bdg)
+        crow.addWidget(bmt)
         crow.addStretch(1)
         box.addLayout(crow)
         hint = QLabel("Вкладки: «+» добавляет, правый клик по вкладке — её настройки")
@@ -311,19 +314,46 @@ class StyleDialog(Dark):
                                        new=True))
         box.addWidget(addb, 0, Qt.AlignLeft)
 
-        header(box, "ФИЛЬТР — СКРЫВАТЬ СООБЩЕНИЯ")
-        mh = QLabel("точное совпадение слова — сообщение не показывается "
-                    "(действует на новые)")
-        mh.setStyleSheet("color:#666;")
-        box.addWidget(mh)
+        done = QPushButton("Готово")
+        done.clicked.connect(self.accept)
+        box.addWidget(done, 0, Qt.AlignCenter)
+
+
+class MuteDialog(Dark):
+    """Фильтр сообщений: правила слов, точное совпадение — скрыть."""
+
+    def __init__(self, owner):
+        super().__init__(owner, "Фильтр сообщений")
+        self.resize(460, 380)
+        box = QVBoxLayout(self)
+
+        self.enabled = QCheckBox("Фильтр включён (кнопка-воронка на панели)")
+        self.enabled.setChecked(bool(self.cfg.get("mutes_enabled", True)))
+
+        def toggle_enabled(v):
+            self.cfg["mutes_enabled"] = bool(v)
+            core.save_config(self.cfg)
+            self.owner.mute_btn.setChecked(bool(v))
+
+        self.enabled.toggled.connect(toggle_enabled)
+        box.addWidget(self.enabled)
+
+        hint = QLabel("Точное совпадение слова (включая ник отправителя) — "
+                      "сообщение скрывается ещё до перевода.\n"
+                      "Действует на новые сообщения. Галочка слева — "
+                      "правило активно.")
+        hint.setStyleSheet("color:#666;")
+        box.addWidget(hint)
+
         self.mute_box = QVBoxLayout()
         box.addLayout(self.mute_box)
         for rule in self.cfg["mutes"]:
             self._add_mute_row(rule)
-        maddb = QPushButton("＋ правило фильтра")
+        maddb = QPushButton("＋ правило")
         maddb.clicked.connect(
             lambda: self._add_mute_row({"words": [], "on": True}, new=True))
         box.addWidget(maddb, 0, Qt.AlignLeft)
+        box.addStretch(1)
 
         done = QPushButton("Готово")
         done.clicked.connect(self.accept)

@@ -422,92 +422,6 @@ class StyleDialog(Dark):
         box.addWidget(done, 0, Qt.AlignCenter)
 
 
-class MuteDialog(Dark):
-    """Фильтр сообщений: правила слов, точное совпадение — скрыть."""
-
-    def __init__(self, owner):
-        super().__init__(owner, "Фильтр сообщений")
-        self.resize(460, 380)
-        box = QVBoxLayout(self)
-
-        self.enabled = QCheckBox("Фильтр включён (кнопка-воронка на панели)")
-        self.enabled.setChecked(bool(self.cfg.get("mutes_enabled", True)))
-
-        def toggle_enabled(v):
-            self.cfg["mutes_enabled"] = bool(v)
-            core.save_config(self.cfg)
-            self.owner.mute_btn.setChecked(bool(v))
-
-        self.enabled.toggled.connect(toggle_enabled)
-        box.addWidget(self.enabled)
-
-        hint = QLabel("Точное совпадение слова (включая ник отправителя) — "
-                      "сообщение скрывается ещё до перевода.\n"
-                      "Действует на новые сообщения. Галочка слева — "
-                      "правило активно.")
-        hint.setStyleSheet("color:#666;")
-        box.addWidget(hint)
-
-        self.mute_box = QVBoxLayout()
-        box.addLayout(self.mute_box)
-        for rule in self.cfg["mutes"]:
-            self._add_mute_row(rule)
-        maddb = QPushButton("＋ правило")
-        maddb.clicked.connect(
-            lambda: self._add_mute_row({"words": [], "on": True}, new=True))
-        box.addWidget(maddb, 0, Qt.AlignLeft)
-        box.addStretch(1)
-
-        done = QPushButton("Готово")
-        done.clicked.connect(self.accept)
-        box.addWidget(done, 0, Qt.AlignCenter)
-
-    def _add_mute_row(self, rule, new=False):
-        if new:
-            self.cfg["mutes"].append(rule)
-            core.save_config(self.cfg)
-        row = QHBoxLayout()
-        on = QCheckBox()
-        on.setChecked(bool(rule.get("on", True)))
-        on.setToolTip("правило активно")
-
-        def save_on(v):
-            rule["on"] = bool(v)
-            core.save_config(self.cfg)
-
-        on.toggled.connect(save_on)
-        row.addWidget(on)
-        edit = QLineEdit(", ".join(rule.get("words", [])))
-        edit.setPlaceholderText(
-            "слова через запятую (wts, gold, имя спамера...)")
-
-        def save_words():
-            rule["words"] = [w.strip() for w in edit.text().split(",")
-                             if w.strip()]
-            core.save_config(self.cfg)
-
-        edit.editingFinished.connect(save_words)
-        row.addWidget(edit, 1)
-        rm = QPushButton("✕")
-        rm.setFixedWidth(28)
-        rm.setStyleSheet("color:#c66;")
-
-        def remove():
-            if rule in self.cfg["mutes"]:
-                self.cfg["mutes"].remove(rule)
-                core.save_config(self.cfg)
-            for i in reversed(range(row.count())):
-                w = row.itemAt(i).widget()
-                if w:
-                    w.deleteLater()
-            self.mute_box.removeItem(row)
-
-        rm.clicked.connect(remove)
-        row.addWidget(rm)
-        self.mute_box.addLayout(row)
-
-    # --- шрифт ---
-
     def _font_family(self, font):
         self.cfg["font_family"] = font.family()
         core.save_config(self.cfg)
@@ -599,6 +513,92 @@ class MuteDialog(Dark):
         row.addWidget(rm)
         self.hl_box.addLayout(row)
 
+
+class MuteDialog(Dark):
+    """Фильтр сообщений: правила слов, точное совпадение — скрыть."""
+
+    def __init__(self, owner):
+        super().__init__(owner, "Фильтр сообщений")
+        self.resize(460, 380)
+        box = QVBoxLayout(self)
+
+        self.enabled = QCheckBox("Фильтр включён (кнопка-воронка на панели)")
+        self.enabled.setChecked(bool(self.cfg.get("mutes_enabled", True)))
+
+        def toggle_enabled(v):
+            self.cfg["mutes_enabled"] = bool(v)
+            core.save_config(self.cfg)
+            self.owner.mute_btn.setChecked(bool(v))
+
+        self.enabled.toggled.connect(toggle_enabled)
+        box.addWidget(self.enabled)
+
+        hint = QLabel("Точное совпадение слова (включая ник отправителя) — "
+                      "сообщение скрывается ещё до перевода.\n"
+                      "Действует на новые сообщения. Галочка слева — "
+                      "правило активно.")
+        hint.setStyleSheet("color:#666;")
+        box.addWidget(hint)
+
+        self.mute_box = QVBoxLayout()
+        box.addLayout(self.mute_box)
+        for rule in self.cfg["mutes"]:
+            self._add_mute_row(rule)
+        maddb = QPushButton("＋ правило")
+        maddb.clicked.connect(
+            lambda: self._add_mute_row({"words": [], "on": True}, new=True))
+        box.addWidget(maddb, 0, Qt.AlignLeft)
+        box.addStretch(1)
+
+        done = QPushButton("Готово")
+        done.clicked.connect(self.accept)
+        box.addWidget(done, 0, Qt.AlignCenter)
+
+    def _add_mute_row(self, rule, new=False):
+        if new:
+            self.cfg["mutes"].append(rule)
+            core.save_config(self.cfg)
+        row = QHBoxLayout()
+        on = QCheckBox()
+        on.setChecked(bool(rule.get("on", True)))
+        on.setToolTip("правило активно")
+
+        def save_on(v):
+            rule["on"] = bool(v)
+            core.save_config(self.cfg)
+
+        on.toggled.connect(save_on)
+        row.addWidget(on)
+        edit = QLineEdit(", ".join(rule.get("words", [])))
+        edit.setPlaceholderText(
+            "слова через запятую (wts, gold, имя спамера...)")
+
+        def save_words():
+            rule["words"] = [w.strip() for w in edit.text().split(",")
+                             if w.strip()]
+            core.save_config(self.cfg)
+
+        edit.editingFinished.connect(save_words)
+        row.addWidget(edit, 1)
+        rm = QPushButton("✕")
+        rm.setFixedWidth(28)
+        rm.setStyleSheet("color:#c66;")
+
+        def remove():
+            if rule in self.cfg["mutes"]:
+                self.cfg["mutes"].remove(rule)
+                core.save_config(self.cfg)
+            for i in reversed(range(row.count())):
+                w = row.itemAt(i).widget()
+                if w:
+                    w.deleteLater()
+            self.mute_box.removeItem(row)
+
+        rm.clicked.connect(remove)
+        row.addWidget(rm)
+        self.mute_box.addLayout(row)
+
+    # --- шрифт ---
 
 class ChannelsDialog(Dark):
     def __init__(self, owner):

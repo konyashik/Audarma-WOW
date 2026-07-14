@@ -585,3 +585,98 @@ initFrame:SetScript("OnEvent", function()
     mmbUpdatePos()
     unlockGlow:SetShown(not DB.locked)
 end)
+
+-- ---------- отправка из аддона: хоткей -> Ctrl+V -> ушло ----------
+-- Поле открывается хоткеем (Назначение клавиш -> ChatBridge) или /cbsend.
+-- Вставка из буфера отправляется сразу, без Enter. Каждое сообщение --
+-- физические нажатия игрока, никакой автоматизации.
+
+local send = CreateFrame("EditBox", "ChatBridgeSendBox", UIParent,
+    "InputBoxTemplate")
+send:SetSize(440, 28)
+send:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 220)
+send:SetFrameStrata("FULLSCREEN_DIALOG")
+send:SetAutoFocus(false)
+send:Hide()
+
+local sendHint = send:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+sendHint:SetPoint("BOTTOM", send, "TOP", 0, 4)
+sendHint:SetText("Ctrl+V — вставить и отправить, Esc — закрыть")
+
+local CHAT_MAP = {
+    ["/s"] = "SAY", ["/say"] = "SAY",
+    ["/y"] = "YELL", ["/yell"] = "YELL",
+    ["/g"] = "GUILD", ["/gu"] = "GUILD", ["/guild"] = "GUILD",
+    ["/o"] = "OFFICER", ["/officer"] = "OFFICER",
+    ["/p"] = "PARTY", ["/party"] = "PARTY",
+    ["/ra"] = "RAID", ["/raid"] = "RAID",
+    ["/rw"] = "RAID_WARNING",
+    ["/e"] = "EMOTE", ["/em"] = "EMOTE",
+}
+
+local function parseAndSend(text)
+    text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then return end
+    local cmd, rest = text:match("^(/%S+)%s*(.*)$")
+    if not cmd then
+        SendChatMessage(text, "SAY")
+        return
+    end
+    cmd = cmd:lower()
+    local num = cmd:match("^/(%d+)$")
+    if num then
+        if rest ~= "" then
+            SendChatMessage(rest, "CHANNEL", nil, tonumber(num))
+        end
+        return
+    end
+    if cmd == "/w" or cmd == "/whisper" then
+        local target, msg = rest:match("^(%S+)%s+(.+)$")
+        if target and msg then
+            SendChatMessage(msg, "WHISPER", nil, target)
+        end
+        return
+    end
+    local ctype = CHAT_MAP[cmd]
+    if ctype and rest ~= "" then
+        SendChatMessage(rest, ctype)
+        return
+    end
+    print("|cff69ccf0ChatBridge|r: не понял команду " .. cmd
+        .. " — отправь вручную")
+end
+
+local prevLen = 0
+send:SetScript("OnShow", function(self)
+    self:SetText("")
+    prevLen = 0
+    self:SetFocus()
+end)
+send:SetScript("OnTextChanged", function(self, userInput)
+    local t = self:GetText()
+    if userInput and #t - prevLen > 3 then
+        self:Hide() -- вставка из буфера: отправляем сразу
+        parseAndSend(t)
+        prevLen = 0
+        return
+    end
+    prevLen = #t
+end)
+send:SetScript("OnEnterPressed", function(self)
+    local t = self:GetText()
+    self:Hide()
+    parseAndSend(t)
+end)
+send:SetScript("OnEscapePressed", function(self)
+    self:Hide()
+end)
+
+function ChatBridge_OpenSend()
+    send:SetShown(not send:IsShown())
+end
+
+BINDING_HEADER_CHATBRIDGE = "ChatBridge"
+BINDING_NAME_CHATBRIDGE_SEND = "Вставить перевод и отправить"
+
+SLASH_CBSEND1 = "/cbsend"
+SlashCmdList.CBSEND = ChatBridge_OpenSend

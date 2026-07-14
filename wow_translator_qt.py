@@ -817,8 +817,9 @@ class Overlay(QWidget):
                     for tcfg, view in zip(self.cfg["tabs"], self.views):
                         view.append_html(self.entry_html(entry, tcfg))
                     self.set_status(
-                        f"в буфере: {target['cmd']} … — Ctrl+V в чат игры"
-                        if target else "скопировано — Ctrl+V в игре")
+                        f"в буфере: {target['cmd']} … — в игре хоткей "
+                        "ChatBridge и Ctrl+V" if target else
+                        "скопировано — в игре хоткей ChatBridge и Ctrl+V")
                 elif kind == "status":
                     self.set_status(item[1])
                 elif kind == "error":

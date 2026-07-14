@@ -1,0 +1,15 @@
+# секреты: конфиг содержит API-ключи
+config.json
+
+# сборка
+build/
+dist/
+WowTranslator.zip
+__pycache__/
+*.pyc
+
+# логи
+stderr.log
+
+# распакованная копия дистрибутива
+WowTranslator/

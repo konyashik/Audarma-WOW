@@ -1,0 +1,7 @@
+## Interface: 20506
+## Title: ChatBridge
+## Notes: Пиксельный мост чата для оверлея-переводчика (wow-translator)
+## Version: 2.0
+## SavedVariables: ChatBridgeDB
+
+ChatBridge.lua

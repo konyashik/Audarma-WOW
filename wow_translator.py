@@ -99,6 +99,7 @@ DEFAULT_CONFIG = {
     "highlights": [],          # [{words: [...], color: "#ffd54a"}]
     "mutes": [],               # [{words: [...], on: True}] — скрывать сообщения
     "mutes_enabled": True,     # общий выключатель фильтра (кнопка-воронка)
+    "autohide_bar": True,      # прятать верхние кнопки, пока мышь не на окне
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 

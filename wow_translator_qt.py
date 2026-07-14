@@ -246,6 +246,22 @@ class Overlay(QWidget):
                                    timeout=self._update_limits)
         self.limits_timer.start()
         self._limits_save = 0
+        self._hover_in = None
+        self.hover_timer = QTimer(self, interval=200, timeout=self._hover_tick)
+        self.hover_timer.start()
+
+    def _hover_tick(self):
+        """Верхние кнопки видны только когда мышь над окном."""
+        if not self.cfg.get("autohide_bar", True):
+            if not self.bar_wrap.isVisible():
+                self.bar_wrap.show()
+            self._hover_in = None
+            return
+        inside = (self.isVisible()
+                  and self.frameGeometry().contains(QCursor.pos()))
+        if inside != self._hover_in:
+            self._hover_in = inside
+            self.bar_wrap.setVisible(inside)
 
     def _gemini_in_use(self):
         if not (self.cfg.get("gemini_api_keys")
@@ -344,8 +360,14 @@ class Overlay(QWidget):
         self.root_box.setContentsMargins(8, 8, 8, 8)
         self.root_box.setSpacing(5)
 
-        # верхняя панель
-        bar = QHBoxLayout()
+        # верхняя панель (умеет прятаться, пока мышь не на окне)
+        self.bar_wrap = QWidget()
+        self.bar_wrap.setStyleSheet("background:transparent;")
+        sp = self.bar_wrap.sizePolicy()
+        sp.setRetainSizeWhenHidden(True)  # место сохраняется — ничего не прыгает
+        self.bar_wrap.setSizePolicy(sp)
+        bar = QHBoxLayout(self.bar_wrap)
+        bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(4)
         self.src_btn = QPushButton(" OCR")
         self.src_btn.setIcon(self.icons["plug"])
@@ -380,7 +402,7 @@ class Overlay(QWidget):
         bar.addWidget(self.status_dot)
         bar.addWidget(self._btn("gear", "Настройки", self.open_settings))
         bar.addWidget(self._btn("close", "Закрыть", self.close))
-        self.root_box.addLayout(bar)
+        self.root_box.addWidget(self.bar_wrap)
 
         # вкладки
         self.tabbar = QHBoxLayout()

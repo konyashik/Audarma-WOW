@@ -112,6 +112,17 @@ class SettingsDialog(Dark):
         cb.setChecked(bool(self.cfg.get("show_original", True)))
         cb.toggled.connect(self._orig_changed)
         box.addWidget(cb)
+
+        ah = QCheckBox("Прятать верхние кнопки, пока мышь не на окне")
+        ah.setChecked(bool(self.cfg.get("autohide_bar", True)))
+
+        def ah_changed(v):
+            self.cfg["autohide_bar"] = bool(v)
+            core.save_config(self.cfg)
+            self.owner._hover_in = None
+
+        ah.toggled.connect(ah_changed)
+        box.addWidget(ah)
         style_btn = QPushButton("Шрифты и подсветка…")
         style_btn.clicked.connect(
             lambda: StyleDialog(self.owner).exec())

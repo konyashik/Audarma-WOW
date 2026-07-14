@@ -232,10 +232,47 @@ class Overlay(QWidget):
         self.bridge_worker.start()
         self._apply_source()
 
+        self._build_tray()
+
         self.drain_timer = QTimer(self, interval=200, timeout=self._drain)
         self.drain_timer.start()
         self.pin_timer = QTimer(self, interval=400, timeout=self._pin_tick)
         self.pin_timer.start()
+
+    def _build_tray(self):
+        """Иконка в трее — спасательный круг: окно всегда можно вернуть."""
+        from PySide6.QtWidgets import QSystemTrayIcon, QMenu
+        icon = QIcon(pil_pixmap(core.draw_rt_icon(8, 32)))  # череп
+        self.setWindowIcon(icon)
+        self.tray = QSystemTrayIcon(icon, self)
+        self.tray.setToolTip("WoW Translator")
+        menu = QMenu()
+        menu.setStyleSheet(APP_QSS + "QMenu{background:#1d1d24;}"
+                           "QMenu::item:selected{background:#33333d;}")
+        act_show = menu.addAction("Показать (снимает булавку)")
+        act_show.triggered.connect(self._tray_show)
+        self.tray_pin = menu.addAction("Булавка: прятаться с игрой")
+        self.tray_pin.setCheckable(True)
+        self.tray_pin.setChecked(bool(self.cfg.get("pinned")))
+        self.tray_pin.triggered.connect(self.toggle_pinned)
+        menu.addSeparator()
+        menu.addAction("Выход").triggered.connect(self.close)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(
+            lambda r: r == QSystemTrayIcon.ActivationReason.Trigger
+            and self._tray_show())
+        self.tray.show()
+
+    def _tray_show(self):
+        if self.cfg.get("pinned"):
+            self.cfg["pinned"] = False
+            core.save_config(self.cfg)
+            self.pin_btn.setChecked(False)
+            self.tray_pin.setChecked(False)
+            self.set_status("булавка снята — окно всегда видно")
+        self._pin_hidden = False
+        self.show()
+        self.raise_()
 
     # ---------- иконки ----------
 
@@ -730,6 +767,9 @@ class Overlay(QWidget):
         self.cfg["pinned"] = not self.cfg.get("pinned")
         core.save_config(self.cfg)
         self.pin_btn.setChecked(bool(self.cfg["pinned"]))
+        if hasattr(self, "tray_pin"):
+            self.tray_pin.setChecked(bool(self.cfg["pinned"]))
+        self._pin_hwnd = None  # перепривязка к окну игры
 
     def _pin_tick(self):
         if not self.cfg.get("pinned") or getattr(self, "_selector_active", False):
@@ -737,10 +777,12 @@ class Overlay(QWidget):
                 self._pin_hidden = False
                 self.show()
             return
+        title = self.cfg.get("window_title") or "World of Warcraft"
         hw = self._pin_hwnd
-        if not (hw and core.user32.IsWindow(hw)):
-            hw = core.find_window_by_title(
-                self.cfg.get("window_title") or "World of Warcraft")
+        # кэш перепроверяем по заголовку: hwnd мог достаться чужому окну
+        if not (hw and core.user32.IsWindow(hw)
+                and title.lower() in core.get_window_title(hw).lower()):
+            hw = core.find_window_by_title(title)
             self._pin_hwnd = hw
         show = True
         if hw:

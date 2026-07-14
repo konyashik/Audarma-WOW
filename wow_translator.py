@@ -551,8 +551,28 @@ def get_window_title(hwnd):
     return buf.value
 
 
+def window_process_exe(hwnd):
+    """Имя exe процесса окна (в нижнем регистре) или ''."""
+    k32 = ctypes.windll.kernel32
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = k32.OpenProcess(0x1000, False, pid.value)  # QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(260)
+        size = ctypes.c_ulong(260)
+        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value).lower()
+        return ""
+    finally:
+        k32.CloseHandle(h)
+
+
 def find_window_by_title(title):
-    """Первое видимое окно, в заголовке которого есть title (без регистра)."""
+    """Окно игры по заголовку. Приоритет: точное совпадение заголовка,
+    затем процесс wow*.exe — чтобы не прицепиться к вкладке браузера,
+    в названии которой тоже есть «World of Warcraft»."""
     matches = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -560,11 +580,19 @@ def find_window_by_title(title):
         if user32.IsWindowVisible(hwnd):
             t = get_window_title(hwnd)
             if t and title.lower() in t.lower():
-                matches.append(hwnd)
+                matches.append((hwnd, t))
         return True
 
     user32.EnumWindows(cb, 0)
-    return matches[0] if matches else None
+    if not matches:
+        return None
+    for hwnd, t in matches:
+        if t.strip().lower() == title.strip().lower():
+            return hwnd
+    for hwnd, _t in matches:
+        if window_process_exe(hwnd).startswith("wow"):
+            return hwnd
+    return matches[0][0]
 
 
 def top_window_at(x, y):
@@ -1081,7 +1109,8 @@ class CaptureWorker(threading.Thread):
         if not title:
             return self._screen_grab(l, t, r, b)
 
-        if not (self._hwnd and user32.IsWindow(self._hwnd)):
+        if not (self._hwnd and user32.IsWindow(self._hwnd)
+                and title.lower() in get_window_title(self._hwnd).lower()):
             self._hwnd = find_window_by_title(title)
         hwnd = self._hwnd
         if not hwnd:
@@ -1321,7 +1350,8 @@ class AddonBridgeWorker(threading.Thread):
 
     def _cycle(self):
         title = self.cfg.get("window_title") or "World of Warcraft"
-        if not (self._hwnd and user32.IsWindow(self._hwnd)):
+        if not (self._hwnd and user32.IsWindow(self._hwnd)
+                and title.lower() in get_window_title(self._hwnd).lower()):
             self._hwnd = find_window_by_title(title)
         if not self._hwnd:
             self._notify(f"окно «{title}» не найдено — жду")

@@ -963,8 +963,9 @@ class Overlay(QWidget):
 
         def work():
             try:
-                result = core.make_translator(
-                    self.cfg, self.cfg["outgoing_target"]).translate(message)
+                result = core.safe_translate(
+                    core.make_translator(self.cfg, self.cfg["outgoing_target"]),
+                    message)
                 self.q.put(("outgoing", message, result, target))
             except Exception as e:
                 self.q.put(("status", f"перевод недоступен: {e}"))

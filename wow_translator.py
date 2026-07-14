@@ -571,6 +571,40 @@ def make_translator(cfg, target):
     return translator_for(cfg, effective_provider(cfg, None), target)
 
 
+# Игровые ссылки [Предмет]/[Квест]: прячем от переводчика плейсхолдерами
+# и возвращаем дословно — работает с любым провайдером.
+BRACKET_LINK_RE = re.compile(r"\[[^\[\]\n]{1,80}\]")
+PLACEHOLDER_RE = re.compile(r"[⟦\[]\s*(\d+)\s*[⟧\]]")
+
+
+def protect_links(text):
+    links = []
+
+    def sub(m):
+        links.append(m.group(0))
+        return f"⟦{len(links) - 1}⟧"
+
+    return BRACKET_LINK_RE.sub(sub, text), links
+
+
+def restore_links(text, links):
+    if not links:
+        return text
+
+    def sub(m):
+        i = int(m.group(1))
+        return links[i] if i < len(links) else m.group(0)
+
+    return PLACEHOLDER_RE.sub(sub, text)
+
+
+def safe_translate(translator, text):
+    """Перевод с сохранением [игровых ссылок] дословно."""
+    prot, links = protect_links(text)
+    res = translator.translate(prot)
+    return restore_links(res, links) if res else res
+
+
 _provider_cooldown = {}
 
 
@@ -592,15 +626,17 @@ def translate_for_tabs(cfg, meta, body, notify):
         if prov != "google" and time.time() < _provider_cooldown.get(prov, 0):
             real = "google"  # провайдер на кулдауне после сбоя
         try:
-            res = translator_for(cfg, real, cfg["incoming_target"]).translate(body)
+            res = safe_translate(
+                translator_for(cfg, real, cfg["incoming_target"]), body)
         except Exception as e:
             log.warning("перевод (%s) не удался: %s", real, e)
             if real != "google":
                 _provider_cooldown[prov] = time.time() + 30
                 notify(f"{real}: {e} — временно перевожу через Google")
                 try:
-                    res = translator_for(
-                        cfg, "google", cfg["incoming_target"]).translate(body)
+                    res = safe_translate(
+                        translator_for(cfg, "google", cfg["incoming_target"]),
+                        body)
                 except Exception as e2:
                     log.warning("фолбэк google тоже упал: %s", e2)
                     notify(f"перевод недоступен: {e2}")

@@ -293,7 +293,12 @@ class Overlay(QWidget):
         self.tray_pin.setChecked(bool(self.cfg.get("pinned")))
         self.tray_pin.triggered.connect(self.toggle_pinned)
         menu.addSeparator()
-        menu.addAction("Выход").triggered.connect(self.close)
+
+        def quit_app():
+            self._quitting = True
+            self.close()
+
+        menu.addAction("Выход").triggered.connect(quit_app)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(
             lambda r: r == QSystemTrayIcon.ActivationReason.Trigger
@@ -1076,10 +1081,24 @@ class Overlay(QWidget):
         self._drag_pos = None
 
     def closeEvent(self, e):
+        # крестик сворачивает в трей; настоящий выход — из меню трея
+        if not getattr(self, "_quitting", False) and self.tray.isVisible():
+            e.ignore()
+            self.hide()
+            if not getattr(self, "_tray_hint_shown", False):
+                self._tray_hint_shown = True
+                from PySide6.QtWidgets import QSystemTrayIcon
+                self.tray.showMessage(
+                    "WoW Translator",
+                    "Свернулся в трей: клик по иконке — открыть, "
+                    "правый клик — меню и выход",
+                    QSystemTrayIcon.MessageIcon.Information, 3500)
+            return
         for w in (self.worker, self.log_worker, self.bridge_worker):
             w.stop_event.set()
         core.gemini_store_usage(self.cfg)
         self._save_geometry()
+        self.tray.hide()
         e.accept()
 
     # ---------- диалоги (заглушки до следующего шага) ----------
@@ -1118,7 +1137,7 @@ class Overlay(QWidget):
 
 def main():
     app = QApplication([])
-    app.setQuitOnLastWindowClosed(True)
+    app.setQuitOnLastWindowClosed(False)  # живём в трее, пока не «Выход»
     win = Overlay()
     win.show()
     app.exec()

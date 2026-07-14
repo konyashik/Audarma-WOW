@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['wow_translator.py'],
+    ['wow_translator_qt.py'],
     pathex=[],
     binaries=[],
     datas=[],

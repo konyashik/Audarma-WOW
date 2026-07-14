@@ -311,9 +311,67 @@ class StyleDialog(Dark):
                                        new=True))
         box.addWidget(addb, 0, Qt.AlignLeft)
 
+        header(box, "ФИЛЬТР — СКРЫВАТЬ СООБЩЕНИЯ")
+        mh = QLabel("точное совпадение слова — сообщение не показывается "
+                    "(действует на новые)")
+        mh.setStyleSheet("color:#666;")
+        box.addWidget(mh)
+        self.mute_box = QVBoxLayout()
+        box.addLayout(self.mute_box)
+        for rule in self.cfg["mutes"]:
+            self._add_mute_row(rule)
+        maddb = QPushButton("＋ правило фильтра")
+        maddb.clicked.connect(
+            lambda: self._add_mute_row({"words": [], "on": True}, new=True))
+        box.addWidget(maddb, 0, Qt.AlignLeft)
+
         done = QPushButton("Готово")
         done.clicked.connect(self.accept)
         box.addWidget(done, 0, Qt.AlignCenter)
+
+    def _add_mute_row(self, rule, new=False):
+        if new:
+            self.cfg["mutes"].append(rule)
+            core.save_config(self.cfg)
+        row = QHBoxLayout()
+        on = QCheckBox()
+        on.setChecked(bool(rule.get("on", True)))
+        on.setToolTip("правило активно")
+
+        def save_on(v):
+            rule["on"] = bool(v)
+            core.save_config(self.cfg)
+
+        on.toggled.connect(save_on)
+        row.addWidget(on)
+        edit = QLineEdit(", ".join(rule.get("words", [])))
+        edit.setPlaceholderText(
+            "слова через запятую (wts, gold, имя спамера...)")
+
+        def save_words():
+            rule["words"] = [w.strip() for w in edit.text().split(",")
+                             if w.strip()]
+            core.save_config(self.cfg)
+
+        edit.editingFinished.connect(save_words)
+        row.addWidget(edit, 1)
+        rm = QPushButton("✕")
+        rm.setFixedWidth(28)
+        rm.setStyleSheet("color:#c66;")
+
+        def remove():
+            if rule in self.cfg["mutes"]:
+                self.cfg["mutes"].remove(rule)
+                core.save_config(self.cfg)
+            for i in reversed(range(row.count())):
+                w = row.itemAt(i).widget()
+                if w:
+                    w.deleteLater()
+            self.mute_box.removeItem(row)
+
+        rm.clicked.connect(remove)
+        row.addWidget(rm)
+        self.mute_box.addLayout(row)
 
     # --- шрифт ---
 

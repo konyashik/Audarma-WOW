@@ -96,6 +96,7 @@ DEFAULT_CONFIG = {
     "font_family": "Segoe UI",
     "chat_styles": {},         # {тип: {bold, italic}} — начертание по типу
     "highlights": [],          # [{words: [...], color: "#ffd54a"}]
+    "mutes": [],               # [{words: [...], on: True}] — скрывать сообщения
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 
@@ -254,6 +255,14 @@ def load_config():
                 "color": str(h.get("color") or "#ffd54a"),
             })
     cfg["highlights"] = hls
+    mutes = []
+    for m in cfg.get("mutes") or []:
+        if isinstance(m, dict) and m.get("words"):
+            mutes.append({
+                "words": [str(w).strip() for w in m["words"] if str(w).strip()],
+                "on": bool(m.get("on", True)),
+            })
+    cfg["mutes"] = mutes
     all_types = [key for key, _ in CHANNEL_TYPES]
     tabs = []
     for t in cfg.get("tabs") or []:
@@ -304,6 +313,30 @@ def channel_key(name, idx=""):
     if name:
         return name
     return f"Канал {idx}" if idx else ""
+
+
+_mute_key = None
+_mute_re = None
+
+
+def mute_match(cfg, text):
+    """True, если текст попадает под фильтр «не показывать» (точное слово)."""
+    global _mute_key, _mute_re
+    rules = tuple(
+        tuple(r["words"]) for r in cfg.get("mutes") or []
+        if r.get("on", True) and r.get("words")
+    )
+    if rules != _mute_key:
+        words = [re.escape(w.lower()) for ws in rules for w in ws if w]
+        _mute_re = re.compile(
+            r"(?<![a-zа-яё0-9])(?:" + "|".join(words) + r")(?![a-zа-яё0-9])",
+            re.IGNORECASE,
+        ) if words else None
+        _mute_key = rules
+    if _mute_re and _mute_re.search(text):
+        log.debug("mute: скрыто «%s»", text[:80])
+        return True
+    return False
 
 
 def channel_allowed(cfg, key):
@@ -1097,6 +1130,8 @@ class CaptureWorker(threading.Thread):
                     continue
             elif not self.cfg["channels"].get(mtype, True):
                 continue
+            if mute_match(self.cfg, line):
+                continue
             keep = mtype == "whisper" and self.cfg.get("russian_whisper", True)
             translations = {}
             meta = {"mtype": mtype, "chan": chan, "body": body}
@@ -1310,6 +1345,8 @@ class LogTailWorker(threading.Thread):
             if not channel_allowed(self.cfg, chan):
                 return
         elif not self.cfg["channels"].get(mtype, True):
+            return
+        if mute_match(self.cfg, rest):
             return
         keep = mtype == "whisper" and self.cfg.get("russian_whisper", True)
         translations = {}
@@ -1595,6 +1632,8 @@ class AddonBridgeWorker(threading.Thread):
             if not self.cfg["channels"].get(mtype, True):
                 return
 
+        if mute_match(self.cfg, f"{sender}: {text}"):
+            return
         # шёпот важен всегда: русский или непереводимый показываем как есть
         keep_untranslated = mtype == "whisper" and self.cfg.get("russian_whisper", True)
         translations = {}

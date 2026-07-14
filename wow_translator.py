@@ -1144,7 +1144,9 @@ class CaptureWorker(threading.Thread):
                 continue
             keep = mtype == "whisper" and self.cfg.get("russian_whisper", True)
             translations = {}
-            meta = {"mtype": mtype, "chan": chan, "body": body}
+            idx_m = re.search(r"[\[\(|]\s*(\d+)\s*[.,]", prefix)
+            meta = {"mtype": mtype, "chan": chan, "body": body,
+                    "chan_idx": idx_m.group(1) if idx_m else None}
             if mostly_cyrillic(body):
                 if not keep:
                     continue  # уже по-русски
@@ -1360,7 +1362,9 @@ class LogTailWorker(threading.Thread):
             return
         keep = mtype == "whisper" and self.cfg.get("russian_whisper", True)
         translations = {}
-        meta = {"mtype": mtype, "chan": chan, "body": body}
+        idx_m = re.search(r"[\[\(|]\s*(\d+)\s*[.,]", prefix)
+        meta = {"mtype": mtype, "chan": chan, "body": body,
+                "chan_idx": idx_m.group(1) if idx_m else None}
         if mostly_cyrillic(body):
             if not keep:
                 return
@@ -1627,10 +1631,12 @@ class AddonBridgeWorker(threading.Thread):
         if len(NORM_RE.sub("", text)) < 2:
             return
         chan = ""
+        chan_idx = None
         if mtype_raw.startswith("CHANNEL"):
             mtype = "channel"
             parts = mtype_raw.split(":", 2)
             idx = parts[1] if len(parts) == 3 else mtype_raw[7:]
+            chan_idx = idx or None
             name = parts[2].strip() if len(parts) == 3 else ""
             chan = channel_key(name, idx)
             if not channel_allowed(self.cfg, chan):
@@ -1647,7 +1653,8 @@ class AddonBridgeWorker(threading.Thread):
         # шёпот важен всегда: русский или непереводимый показываем как есть
         keep_untranslated = mtype == "whisper" and self.cfg.get("russian_whisper", True)
         translations = {}
-        meta = {"mtype": mtype, "chan": chan, "body": text}
+        meta = {"mtype": mtype, "chan": chan, "body": text,
+                "chan_idx": chan_idx}
         if mostly_cyrillic(text):
             if not keep_untranslated:
                 return

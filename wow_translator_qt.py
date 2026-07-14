@@ -502,6 +502,23 @@ class Overlay(QWidget):
         out.append(self._hl(text[pos:]))
         return "".join(out)
 
+    CH_CMDS = {"say": "/s", "yell": "/y", "guild": "/g", "officer": "/o",
+               "party": "/p", "raid": "/raid", "raid_warning": "/rw"}
+    CH_LABELS = {"say": "Сказать", "yell": "Крик", "guild": "Гильдия",
+                 "officer": "Офицерский", "party": "Группа", "raid": "Рейд",
+                 "raid_warning": "Рейд-объявление"}
+
+    def _chan_cmd(self, meta):
+        """(команда, подпись) для быстрого ответа в канал сообщения."""
+        mtype = meta.get("mtype")
+        if mtype == "channel":
+            idx = meta.get("chan_idx")
+            if idx:
+                return f"/{idx}", meta.get("chan") or f"Канал {idx}"
+            return None, None
+        cmd = self.CH_CMDS.get(mtype)
+        return (cmd, self.CH_LABELS.get(mtype, mtype)) if cmd else (None, None)
+
     def _type_style(self, mtype):
         st = self.cfg.get("chat_styles", {}).get(mtype) or {}
         css = ""
@@ -547,6 +564,8 @@ class Overlay(QWidget):
             parts.append(
                 f'<a href="m:{uid}" style="color:#7a7a88;text-decoration:none;'
                 f'font-size:{small}pt">{self.fmt(entry["orig"])}</a><br>')
+        chan_cmd, chan_label = self._chan_cmd(meta)
+        first_chunk = True
         for chunk in entry["segments"]:
             text, tag = chunk[0], chunk[1]
             nick = chunk[2] if len(chunk) > 2 else None
@@ -556,22 +575,32 @@ class Overlay(QWidget):
                 parts.append(
                     f'<a href="nk:{esc(nick)}" style="color:{ccolor};'
                     f'text-decoration:none">{esc(text)}</a>')
+            elif first_chunk and chan_cmd:
+                # клик по метке канала -> ответ в этот канал
+                parts.append(
+                    f'<a href="c:{uid}"'
+                    f' style="color:{ccolor};text-decoration:none">'
+                    f'{self.fmt(text)}</a>')
             else:
                 parts.append(
                     f'<a href="m:{uid}" style="color:{ccolor};'
                     f'text-decoration:none">{self.fmt(text)}</a>')
+            first_chunk = False
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">'
             f'{self.fmt(shown)}</a>')
         parts.append("</div><div>&nbsp;</div>")
         return "".join(parts)
 
-    def set_reply_target(self, nick):
-        self.reply_target = nick
-        self.target_chip.setText(f"→ {nick}  ✕")
+    def set_reply_target(self, cmd, label, color="#ff80ff"):
+        self.reply_target = {"cmd": cmd, "label": label}
+        self.target_chip.setText(f"→ {label}  ✕")
+        self.target_chip.setStyleSheet(
+            f"background:{blend(color, k=0.25)}; color:{color};"
+            "border-radius:10px; padding:3px 10px;")
         self.target_chip.show()
         self.reply_edit.setPlaceholderText(
-            f"шёпот для {nick} по-русски → EN даст «/w {nick} …»")
+            f"сообщение в «{label}» по-русски → EN даст «{cmd} …»")
         self.reply_edit.setFocus()
 
     def clear_reply_target(self):
@@ -584,11 +613,30 @@ class Overlay(QWidget):
         s = url.toString()
         if s.startswith("nk:"):
             nick = s[3:]
-            self.set_reply_target(nick)
+            self.set_reply_target(f"/w {nick}", nick)
             QGuiApplication.clipboard().setText(f"/w {nick} ")
             self.set_status(
                 f"ответ для {nick}: пиши по-русски и жми EN "
                 f"(или сразу Ctrl+V — «/w {nick}» уже в буфере)")
+        elif s.startswith("c:"):
+            try:
+                uid = int(s[2:])
+            except ValueError:
+                return
+            entry = next((e for e in self.history
+                          if e.get("uid") == uid), None)
+            if not entry:
+                return
+            meta = entry.get("meta") or {}
+            cmd, label = self._chan_cmd(meta)
+            if not cmd:
+                return
+            color = self.cfg["chat_colors"].get(meta.get("mtype"), "#7dd8d8")
+            self.set_reply_target(cmd, label, color)
+            QGuiApplication.clipboard().setText(cmd + " ")
+            self.set_status(
+                f"ответ в «{label}»: пиши по-русски и жми EN — "
+                f"в буфере будет «{cmd} …»")
         elif s.startswith("m:"):
             try:
                 uid = int(s[2:])
@@ -675,15 +723,16 @@ class Overlay(QWidget):
                 elif kind == "outgoing":
                     orig, trans = item[1], item[2]
                     target = item[3] if len(item) > 3 else None
-                    clip = f"/w {target} {trans}" if target else trans
+                    clip = f"{target['cmd']} {trans}" if target else trans
                     QGuiApplication.clipboard().setText(clip)
                     entry = {"kind": "out", "orig": orig, "trans": clip,
-                             "target": target, "plain": ""}
+                             "target": (target or {}).get("label"),
+                             "plain": ""}
                     self.history.append(entry)
                     for tcfg, view in zip(self.cfg["tabs"], self.views):
                         view.append_html(self.entry_html(entry, tcfg))
                     self.set_status(
-                        f"в буфере: /w {target} … — Ctrl+V в чат игры"
+                        f"в буфере: {target['cmd']} … — Ctrl+V в чат игры"
                         if target else "скопировано — Ctrl+V в игре")
                 elif kind == "status":
                     self.set_status(item[1])

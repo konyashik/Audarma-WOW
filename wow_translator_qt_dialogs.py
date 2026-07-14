@@ -37,6 +37,21 @@ class Dark(QDialog):
         self.setStyleSheet(owner.styleSheet() + "QDialog{background:#141419;}")
         self._run_in_gui.connect(lambda fn: fn())
 
+    def showEvent(self, e):
+        # Enter не должен случайно жать первую попавшуюся кнопку диалога
+        for b in self.findChildren(QPushButton):
+            b.setAutoDefault(False)
+            b.setDefault(False)
+        super().showEvent(e)
+
+    def keyPressEvent(self, e):
+        # Enter вне поля ввода = «Готово»: поля сами съедают свой Enter
+        # (сохранившись через editingFinished), а здесь закрываем диалог
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.accept()
+            return
+        super().keyPressEvent(e)
+
 
 class SettingsDialog(Dark):
     def __init__(self, owner):
@@ -828,6 +843,7 @@ class TabDialog(Dark):
         nrow.addWidget(QLabel("Название:"))
         self.name_edit = QLineEdit(tcfg["name"])
         self.name_edit.textChanged.connect(self._save)
+        self.name_edit.returnPressed.connect(self.accept)
         nrow.addWidget(self.name_edit, 1)
         box.addLayout(nrow)
 

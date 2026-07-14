@@ -360,9 +360,11 @@ class Overlay(QWidget):
         self.root_box.setContentsMargins(8, 18, 8, 8)
         self.root_box.setSpacing(5)
 
-        # верхняя панель (умеет прятаться, пока мышь не на окне)
+        # верхняя панель (умеет прятаться, пока мышь не на окне).
+        # ВАЖНО: без setStyleSheet("background:transparent") — он каскадом
+        # красил и кнопки, убивая подсветку активного состояния
         self.bar_wrap = QWidget()
-        self.bar_wrap.setStyleSheet("background:transparent;")
+        self.bar_wrap.setAttribute(Qt.WA_TranslucentBackground, True)
         sp = self.bar_wrap.sizePolicy()
         sp.setRetainSizeWhenHidden(True)  # место сохраняется — ничего не прыгает
         self.bar_wrap.setSizePolicy(sp)
@@ -969,9 +971,9 @@ class Overlay(QWidget):
         if alpha <= 0:
             return  # полная прозрачность — подложки нет вовсе
         rect = self.rect()
-        # в полупрозрачном режиме подложка начинается под кнопками:
+        # подложка начинается под кнопками во всех темах:
         # кнопки «парят» сами по себе, без общей плашки
-        if int(self.cfg.get("ghost") or 0) == 1 and hasattr(self, "bar_wrap"):
+        if hasattr(self, "bar_wrap"):
             rect = rect.adjusted(0, self.bar_wrap.geometry().bottom() + 4, 0, 0)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)

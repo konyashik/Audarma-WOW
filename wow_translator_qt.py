@@ -45,8 +45,14 @@ QPushButton {{
     padding: 4px 10px; color: {FG};
 }}
 QPushButton:hover {{ background: {PANEL_HL}; }}
+QPushButton:pressed {{ background: {FIELD}; }}
 QToolButton {{ background: {PANEL}; border: none; border-radius: 4px; padding: 4px; }}
 QToolButton:hover {{ background: {PANEL_HL}; }}
+QToolButton:pressed {{ background: {FIELD}; }}
+QToolButton:checked {{ background: {ACCENT}; }}
+QToolButton:checked:hover {{ background: #5a6dc0; }}
+QToolButton[ghostmode="1"] {{ background: #35507a; }}
+QToolButton[ghostmode="2"] {{ background: {ACCENT}; }}
 QLineEdit, QSpinBox {{
     background: {FIELD}; border: none; border-radius: 3px;
     padding: 4px 6px; color: {FG}; selection-background-color: {ACCENT};
@@ -213,8 +219,10 @@ class Overlay(QWidget):
 
         self._build_icons()
         self._build_ui()
-        self.resize(430, 560)
+        self._restore_geometry()
         self._apply_ghost()
+        self._geo_timer = QTimer(self, singleShot=True, interval=800,
+                                 timeout=self._save_geometry)
 
         self.worker = core.CaptureWorker(self.cfg, self.q)
         self.worker.start()
@@ -666,6 +674,10 @@ class Overlay(QWidget):
         self._bg_alpha = alpha
         self.setWindowOpacity(
             self.cfg.get("opacity", 1.0) if mode == 0 else 1.0)
+        # индикация режима на самой кнопке-капле
+        self.ghost_btn.setProperty("ghostmode", str(mode))
+        self.ghost_btn.style().unpolish(self.ghost_btn)
+        self.ghost_btn.style().polish(self.ghost_btn)
         self.update()
 
     def paintEvent(self, e):
@@ -745,6 +757,39 @@ class Overlay(QWidget):
 
         threading.Thread(target=work, daemon=True).start()
 
+    # ---------- геометрия окна ----------
+
+    def _restore_geometry(self):
+        geo = self.cfg.get("window_geometry")
+        if isinstance(geo, list) and len(geo) == 4:
+            x, y, w, h = geo
+            # не даём окну «уехать» за пределы экранов (сменился монитор)
+            screens = QRect()
+            for s in QGuiApplication.screens():
+                screens = screens.united(s.availableGeometry())
+            w = max(300, min(int(w), screens.width()))
+            h = max(240, min(int(h), screens.height()))
+            x = max(screens.left(), min(int(x), screens.right() - 120))
+            y = max(screens.top(), min(int(y), screens.bottom() - 120))
+            self.setGeometry(x, y, w, h)
+        else:
+            self.resize(430, 560)
+
+    def _save_geometry(self):
+        g = self.geometry()
+        self.cfg["window_geometry"] = [g.x(), g.y(), g.width(), g.height()]
+        core.save_config(self.cfg)
+
+    def moveEvent(self, e):
+        if hasattr(self, "_geo_timer") and not self._pin_hidden:
+            self._geo_timer.start()
+        super().moveEvent(e)
+
+    def resizeEvent(self, e):
+        if hasattr(self, "_geo_timer") and not self._pin_hidden:
+            self._geo_timer.start()
+        super().resizeEvent(e)
+
     # ---------- перетаскивание ----------
 
     def mousePressEvent(self, e):
@@ -761,7 +806,7 @@ class Overlay(QWidget):
     def closeEvent(self, e):
         for w in (self.worker, self.log_worker, self.bridge_worker):
             w.stop_event.set()
-        core.save_config(self.cfg)
+        self._save_geometry()
         e.accept()
 
     # ---------- диалоги (заглушки до следующего шага) ----------

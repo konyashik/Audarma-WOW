@@ -629,6 +629,16 @@ class Overlay(QWidget):
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">'
             f'{self.fmt(shown)}</a>')
+        # маркер фактического переводчика: ✦ gemini, G google, D deepl;
+        # при фолбэке видно подмену: ✦→G
+        if shown != body and "translations" in meta:
+            marks = {"google": "G", "deepl": "D", "gemini": "✦"}
+            actual = (meta.get("translated_by") or {}).get(prov, prov)
+            mark = marks.get(actual, "?") if actual == prov else \
+                f"{marks.get(prov, '?')}→{marks.get(actual, '?')}"
+            parts.append(
+                f' <span style="color:#555;font-size:{max(6, small - 1)}pt">'
+                f'{mark}</span>')
         parts.append("</div><div>&nbsp;</div>")
         return "".join(parts)
 
@@ -1006,9 +1016,16 @@ class Overlay(QWidget):
                 result = core.safe_translate(
                     core.make_translator(self.cfg, self.cfg["outgoing_target"]),
                     message)
-                self.q.put(("outgoing", message, result, target))
-            except Exception as e:
-                self.q.put(("status", f"перевод недоступен: {e}"))
+            except Exception:
+                try:  # фолбэк исходящих на Google
+                    result = core.safe_translate(
+                        core.translator_for(
+                            self.cfg, "google", self.cfg["outgoing_target"]),
+                        message)
+                except Exception as e:
+                    self.q.put(("status", f"перевод недоступен: {e}"))
+                    return
+            self.q.put(("outgoing", message, result, target))
 
         threading.Thread(target=work, daemon=True).start()
 

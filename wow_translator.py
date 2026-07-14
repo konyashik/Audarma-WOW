@@ -653,16 +653,16 @@ _provider_cooldown = {}
 
 def translate_for_tabs(cfg, meta, body, notify):
     """Переводит body всеми провайдерами вкладок, куда попадает сообщение.
-    Возвращает {провайдер: перевод}; совпавшие с оригиналом отбрасываются.
-    При сбое провайдера (лимит/квота/сеть) — тихий фолбэк на Google и
-    30-секундный кулдаун, чтобы не долбить лежащий API каждым сообщением."""
+    Возвращает ({провайдер: перевод}, {провайдер: кто реально переводил});
+    совпавшие с оригиналом отбрасываются. При сбое провайдера — тихий
+    фолбэк на Google и 30-секундный кулдаун."""
     provs = {
         effective_provider(cfg, t.get("translator"))
         for t in cfg.get("tabs", []) if tab_matches(t, meta)
     }
     if not provs:
         provs = {effective_provider(cfg, None)}
-    out = {}
+    out, used = {}, {}
     for prov in provs:
         res = None
         real = prov
@@ -680,6 +680,7 @@ def translate_for_tabs(cfg, meta, body, notify):
                     res = safe_translate(
                         translator_for(cfg, "google", cfg["incoming_target"]),
                         body)
+                    real = "google"
                 except Exception as e2:
                     log.warning("фолбэк google тоже упал: %s", e2)
                     notify(f"перевод недоступен: {e2}")
@@ -689,7 +690,8 @@ def translate_for_tabs(cfg, meta, body, notify):
                 continue
         if res and normalize_line(res) != normalize_line(body):
             out[prov] = res
-    return out
+            used[prov] = real
+    return out, used
 
 
 def virtual_screen():
@@ -1253,7 +1255,8 @@ class CaptureWorker(threading.Thread):
                 if not keep:
                     continue  # уже по-русски
             else:
-                translations = translate_for_tabs(self.cfg, meta, body, self._notify)
+                translations, used = translate_for_tabs(self.cfg, meta, body, self._notify)
+                meta['translated_by'] = used
                 if not translations and not keep:
                     continue
             meta["translations"] = translations
@@ -1471,7 +1474,8 @@ class LogTailWorker(threading.Thread):
             if not keep:
                 return
         else:
-            translations = translate_for_tabs(self.cfg, meta, body, self._notify)
+            translations, used = translate_for_tabs(self.cfg, meta, body, self._notify)
+            meta['translated_by'] = used
             if not translations and not keep:
                 return
         meta["translations"] = translations
@@ -1761,7 +1765,8 @@ class AddonBridgeWorker(threading.Thread):
             if not keep_untranslated:
                 return
         else:
-            translations = translate_for_tabs(self.cfg, meta, text, self._notify)
+            translations, used = translate_for_tabs(self.cfg, meta, text, self._notify)
+            meta['translated_by'] = used
             if not translations and not keep_untranslated:
                 return
         meta["translations"] = translations

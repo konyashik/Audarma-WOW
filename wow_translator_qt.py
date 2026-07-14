@@ -357,7 +357,7 @@ class Overlay(QWidget):
 
     def _build_ui(self):
         self.root_box = QVBoxLayout(self)
-        self.root_box.setContentsMargins(8, 8, 8, 8)
+        self.root_box.setContentsMargins(8, 18, 8, 8)
         self.root_box.setSpacing(5)
 
         # верхняя панель (умеет прятаться, пока мышь не на окне)

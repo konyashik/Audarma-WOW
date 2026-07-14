@@ -568,9 +568,14 @@ def make_translator(cfg, target):
     return translator_for(cfg, effective_provider(cfg, None), target)
 
 
+_provider_cooldown = {}
+
+
 def translate_for_tabs(cfg, meta, body, notify):
     """Переводит body всеми провайдерами вкладок, куда попадает сообщение.
-    Возвращает {провайдер: перевод}; совпавшие с оригиналом отбрасываются."""
+    Возвращает {провайдер: перевод}; совпавшие с оригиналом отбрасываются.
+    При сбое провайдера (лимит/квота/сеть) — тихий фолбэк на Google и
+    30-секундный кулдаун, чтобы не долбить лежащий API каждым сообщением."""
     provs = {
         effective_provider(cfg, t.get("translator"))
         for t in cfg.get("tabs", []) if tab_matches(t, meta)
@@ -579,12 +584,27 @@ def translate_for_tabs(cfg, meta, body, notify):
         provs = {effective_provider(cfg, None)}
     out = {}
     for prov in provs:
+        res = None
+        real = prov
+        if prov != "google" and time.time() < _provider_cooldown.get(prov, 0):
+            real = "google"  # провайдер на кулдауне после сбоя
         try:
-            res = translator_for(cfg, prov, cfg["incoming_target"]).translate(body)
+            res = translator_for(cfg, real, cfg["incoming_target"]).translate(body)
         except Exception as e:
-            log.warning("перевод (%s) не удался: %s", prov, e)
-            notify(f"перевод недоступен: {e}")
-            continue
+            log.warning("перевод (%s) не удался: %s", real, e)
+            if real != "google":
+                _provider_cooldown[prov] = time.time() + 30
+                notify(f"{real}: {e} — временно перевожу через Google")
+                try:
+                    res = translator_for(
+                        cfg, "google", cfg["incoming_target"]).translate(body)
+                except Exception as e2:
+                    log.warning("фолбэк google тоже упал: %s", e2)
+                    notify(f"перевод недоступен: {e2}")
+                    continue
+            else:
+                notify(f"перевод недоступен: {e}")
+                continue
         if res and normalize_line(res) != normalize_line(body):
             out[prov] = res
     return out

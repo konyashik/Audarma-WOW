@@ -241,6 +241,40 @@ class Overlay(QWidget):
         self.drain_timer.start()
         self.pin_timer = QTimer(self, interval=400, timeout=self._pin_tick)
         self.pin_timer.start()
+        core.gemini_restore_usage(self.cfg)
+        self.limits_timer = QTimer(self, interval=2000,
+                                   timeout=self._update_limits)
+        self.limits_timer.start()
+        self._limits_save = 0
+
+    def _gemini_in_use(self):
+        if not self.cfg.get("gemini_api_key", "").strip():
+            return False
+        if self.cfg.get("translator") == "gemini":
+            return True
+        return any(t.get("translator") == "gemini"
+                   for t in self.cfg.get("tabs", []))
+
+    def _update_limits(self):
+        if not self._gemini_in_use():
+            self.limit_lbl.setText("")
+            return
+        rpm, day, cooldown = core.gemini_stats()
+        if cooldown > 0:
+            self.limit_lbl.setText(f"G ⏳{int(cooldown)}с")
+            self.limit_lbl.setStyleSheet(
+                "color:#e05555; background:transparent; padding-right:2px;")
+        else:
+            self.limit_lbl.setText(f"G {rpm}/15 · {day}/1500")
+            warn = rpm >= 12 or day >= 1300
+            self.limit_lbl.setStyleSheet(
+                f"color:{'#e0b23f' if warn else '#888'};"
+                "background:transparent; padding-right:2px;")
+        self._limits_save += 1
+        if self._limits_save >= 15:  # раз в ~30 секунд — в конфиг
+            self._limits_save = 0
+            core.gemini_store_usage(self.cfg)
+            core.save_config(self.cfg)
 
     def _build_tray(self):
         """Иконка в трее — спасательный круг: окно всегда можно вернуть."""
@@ -326,6 +360,12 @@ class Overlay(QWidget):
         bar.addWidget(self.pin_btn)
         bar.addWidget(self._btn("clear", "Очистить", self.clear_log))
         bar.addStretch(1)
+        self.limit_lbl = QLabel("")
+        self.limit_lbl.setStyleSheet(
+            "color:#888; background:transparent; padding-right:2px;")
+        self.limit_lbl.setToolTip(
+            "Лимиты Gemini: за минуту (из 15) · за день (из 1500)")
+        bar.addWidget(self.limit_lbl)
         self.status_dot = QLabel("●")
         self.status_dot.setStyleSheet("color:#e0b23f; font-size:12pt; background:transparent;")
         bar.addWidget(self.status_dot)
@@ -1021,6 +1061,7 @@ class Overlay(QWidget):
     def closeEvent(self, e):
         for w in (self.worker, self.log_worker, self.bridge_worker):
             w.stop_event.set()
+        core.gemini_store_usage(self.cfg)
         self._save_geometry()
         e.accept()
 

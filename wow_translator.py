@@ -501,6 +501,7 @@ class GeminiProvider:
             },
             timeout=15,
         )
+        gemini_note_call(r.status_code == 200)
         if r.status_code in (400, 401, 403):
             raise RuntimeError("Gemini: ключ не принят (проверь в настройках)")
         if r.status_code == 429:
@@ -511,6 +512,48 @@ class GeminiProvider:
             return data["candidates"][0]["content"]["parts"][0]["text"].strip()
         except (KeyError, IndexError):
             raise RuntimeError("Gemini: пустой ответ (сработал фильтр?)")
+
+
+# ---- учёт лимитов Gemini (фри-тир: ~15 запросов/мин, ~1500/день по PT) ----
+
+_gemini_calls = deque(maxlen=300)
+_gemini_day = {"date": None, "count": 0}
+
+
+def _pt_today():
+    # сутки квоты Google — по тихоокеанскому времени (летом UTC-7)
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() - 7 * 3600))
+
+
+def gemini_note_call(ok):
+    _gemini_calls.append(time.time())
+    d = _pt_today()
+    if _gemini_day["date"] != d:
+        _gemini_day["date"], _gemini_day["count"] = d, 0
+    if ok:
+        _gemini_day["count"] += 1
+
+
+def gemini_stats():
+    """(запросов за минуту, за день, секунд кулдауна)."""
+    now = time.time()
+    d = _pt_today()
+    if _gemini_day["date"] != d:
+        _gemini_day["date"], _gemini_day["count"] = d, 0
+    rpm = sum(1 for t in _gemini_calls if now - t < 60)
+    cooldown = max(0.0, _provider_cooldown.get("gemini", 0) - now)
+    return rpm, _gemini_day["count"], cooldown
+
+
+def gemini_restore_usage(cfg):
+    u = cfg.get("gemini_usage") or {}
+    if u.get("date") == _pt_today():
+        _gemini_day["date"] = u["date"]
+        _gemini_day["count"] = int(u.get("count", 0))
+
+
+def gemini_store_usage(cfg):
+    cfg["gemini_usage"] = dict(_gemini_day)
 
 
 def gemini_check_key(key):

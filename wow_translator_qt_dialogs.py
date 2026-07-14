@@ -5,7 +5,7 @@ import threading
 
 import wow_translator as core
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox, QVBoxLayout,
@@ -26,12 +26,16 @@ def header(layout, text):
 
 
 class Dark(QDialog):
+    # доставка результата из фонового потока в GUI-поток
+    _run_in_gui = Signal(object)
+
     def __init__(self, owner, title):
         super().__init__(owner, Qt.WindowStaysOnTopHint | Qt.Dialog)
         self.owner = owner
         self.cfg = owner.cfg
         self.setWindowTitle(title)
         self.setStyleSheet(owner.styleSheet() + "QDialog{background:#141419;}")
+        self._run_in_gui.connect(lambda fn: fn())
 
 
 class SettingsDialog(Dark):
@@ -216,8 +220,7 @@ class SettingsDialog(Dark):
                     result.setStyleSheet(
                         "color:#58c470;" if ok else "color:#e05555;")
 
-                from PySide6.QtCore import QTimer
-                QTimer.singleShot(0, apply)
+                self._run_in_gui.emit(apply)
 
             threading.Thread(target=work, daemon=True).start()
 

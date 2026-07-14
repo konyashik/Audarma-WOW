@@ -431,12 +431,14 @@ class Overlay(QWidget):
         sc = QShortcut(QKeySequence("Escape"), self.reply_edit)
         sc.setContext(Qt.WidgetShortcut)
         sc.activated.connect(self.clear_reply_target)
-        en = QPushButton("EN")
-        en.setStyleSheet(f"background:{ACCENT};")
-        en.clicked.connect(self.translate_outgoing)
+        self.en_btn = QPushButton(
+            self.cfg.get("outgoing_target", "en").upper())
+        self.en_btn.setStyleSheet(f"background:{ACCENT};")
+        self.en_btn.setToolTip("Перевести и скопировать в буфер")
+        self.en_btn.clicked.connect(self.translate_outgoing)
         grip = QSizeGrip(self)
         reply.addWidget(self.reply_edit, 1)
-        reply.addWidget(en)
+        reply.addWidget(self.en_btn)
         reply.addWidget(grip, 0, Qt.AlignBottom)
         self.root_box.addLayout(reply)
 

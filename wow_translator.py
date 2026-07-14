@@ -482,6 +482,16 @@ GEMINI_PROMPT = (
 )
 
 
+def language_catalog():
+    """{код: английское название} — каталог языков Google Translate."""
+    try:
+        from deep_translator.constants import GOOGLE_LANGUAGES_TO_CODES
+        return {v: k for k, v in GOOGLE_LANGUAGES_TO_CODES.items()}
+    except Exception:
+        return {"ru": "russian", "en": "english", "de": "german",
+                "fr": "french", "es": "spanish"}
+
+
 _gemini_key_cd = {}  # ключ -> до какого времени на кулдауне (после 429)
 
 
@@ -496,8 +506,9 @@ class GeminiProvider:
             api_keys = [api_keys]
         self.keys = [k.strip() for k in api_keys if k and k.strip()]
         self.model = (model or "gemini-flash-lite-latest").strip()
-        self.prompt = GEMINI_PROMPT.format(
-            lang=self.LANGS.get(target.lower(), target))
+        lang = (self.LANGS.get(target.lower())
+                or language_catalog().get(target.lower(), target))
+        self.prompt = GEMINI_PROMPT.format(lang=lang)
         self.url = ("https://generativelanguage.googleapis.com/v1beta/models/"
                     f"{self.model}:generateContent")
 

@@ -70,6 +70,8 @@ class SettingsDialog(Dark):
 
         # --- переводчик ---
         header(box, "ПЕРЕВОДЧИК")
+        self._lang_row(box, "переводить чат на:", "incoming_target")
+        self._lang_row(box, "свои ответы на:", "outgoing_target")
         self.tr_group = QButtonGroup(self)
         for val, label in (
             ("google", "Google Translate — без ключа"),
@@ -165,6 +167,46 @@ class SettingsDialog(Dark):
         self.cfg["show_original"] = bool(on)
         core.save_config(self.cfg)
         self.owner.rerender(keep_scroll=True)
+
+    def _lang_row(self, box, label, cfg_key):
+        """Поле языка с автодополнением: принимает код (ru) или название."""
+        from PySide6.QtWidgets import QCompleter
+        cat = core.language_catalog()
+        items = [f"{c} — {n}" for c, n in sorted(cat.items())]
+        by_name = {n.lower(): c for c, n in cat.items()}
+
+        row = QHBoxLayout()
+        lbl = QLabel(label)
+        lbl.setFixedWidth(140)
+        row.addWidget(lbl)
+        edit = QLineEdit(self.cfg.get(cfg_key, ""))
+        edit.setFixedWidth(220)
+        comp = QCompleter(items, self)
+        comp.setCaseSensitivity(Qt.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchContains)
+        edit.setCompleter(comp)
+        row.addWidget(edit)
+        row.addStretch(1)
+        box.addLayout(row)
+
+        def save():
+            raw = edit.text().strip().lower()
+            code = raw.split(" — ")[0].strip() if " — " in raw else raw
+            if code not in cat:
+                code = by_name.get(code, "")
+            if code:
+                self.cfg[cfg_key] = code
+                core.save_config(self.cfg)
+                core.reset_translator_cache()
+                edit.setText(code)
+                edit.setStyleSheet("")
+                if cfg_key == "outgoing_target":
+                    self.owner.en_btn.setText(code.upper())
+            else:
+                edit.setStyleSheet("border: 1px solid #e05555;")
+
+        edit.editingFinished.connect(save)
+        comp.activated.connect(lambda _: save())
 
     def _key_row(self, box, label, cfg_key, hint, checker):
         row = QHBoxLayout()

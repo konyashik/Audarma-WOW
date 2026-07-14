@@ -18,7 +18,7 @@ os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
 
 import wow_translator as core
 
-from PySide6.QtCore import Qt, QTimer, QUrl, QPoint, QRect, QSize
+from PySide6.QtCore import Qt, QTimer, QUrl, QPoint, QRect, QSize, QEvent
 from PySide6.QtGui import (
     QAction, QColor, QFont, QGuiApplication, QIcon, QPixmap, QTextDocument,
     QCursor,
@@ -249,6 +249,28 @@ class Overlay(QWidget):
         self._hover_in = None
         self.hover_timer = QTimer(self, interval=200, timeout=self._hover_tick)
         self.hover_timer.start()
+        self._alt_drag = None
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        """Alt + левая кнопка в любом месте окна — перетаскивание."""
+        try:
+            if (ev.type() == QEvent.MouseButtonPress
+                    and ev.button() == Qt.LeftButton
+                    and QApplication.keyboardModifiers() & Qt.AltModifier
+                    and isinstance(obj, QWidget) and obj.window() is self):
+                self._alt_drag = ev.globalPosition().toPoint() - self.pos()
+                return True
+            if ev.type() == QEvent.MouseMove and self._alt_drag is not None:
+                self.move(ev.globalPosition().toPoint() - self._alt_drag)
+                return True
+            if (ev.type() == QEvent.MouseButtonRelease
+                    and self._alt_drag is not None):
+                self._alt_drag = None
+                return True
+        except (AttributeError, RuntimeError):
+            pass
+        return False
 
     def _hover_tick(self):
         """Верхние кнопки видны только когда мышь над окном."""

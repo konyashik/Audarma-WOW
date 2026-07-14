@@ -322,9 +322,22 @@ class Overlay(QWidget):
 
         # ответ
         reply = QHBoxLayout()
+        self.reply_target = None
+        self.target_chip = QPushButton()
+        self.target_chip.setStyleSheet(
+            "background:#3a2440; color:#ff80ff; border-radius:10px;"
+            "padding:3px 10px;")
+        self.target_chip.setToolTip("Адресат шёпота (клик — убрать)")
+        self.target_chip.clicked.connect(self.clear_reply_target)
+        self.target_chip.hide()
+        reply.addWidget(self.target_chip)
         self.reply_edit = QLineEdit()
         self.reply_edit.setPlaceholderText("ответ по-русски → EN в буфер (или /cbpos ...)")
         self.reply_edit.returnPressed.connect(self.translate_outgoing)
+        from PySide6.QtGui import QShortcut, QKeySequence
+        sc = QShortcut(QKeySequence("Escape"), self.reply_edit)
+        sc.setContext(Qt.WidgetShortcut)
+        sc.activated.connect(self.clear_reply_target)
         en = QPushButton("EN")
         en.setStyleSheet(f"background:{ACCENT};")
         en.clicked.connect(self.translate_outgoing)
@@ -398,7 +411,10 @@ class Overlay(QWidget):
         base = self._font_pts()
         small = max(7, base - 2)
         if entry["kind"] == "out":
-            return (f'<div style="font-size:{small}pt;color:#7a7a88">Ты: '
+            target = entry.get("target")
+            who = (f'Ты → <span style="color:#ff80ff">{esc(target)}</span>: '
+                   if target else "Ты: ")
+            return (f'<div style="font-size:{small}pt;color:#7a7a88">{who}'
                     f'{esc(entry["orig"])}</div>'
                     f'<div style="font-size:{base}pt;color:#7dd87d">'
                     f'{esc(entry["trans"])}</div><div>&nbsp;</div>')
@@ -443,12 +459,29 @@ class Overlay(QWidget):
         parts.append("</div><div>&nbsp;</div>")
         return "".join(parts)
 
+    def set_reply_target(self, nick):
+        self.reply_target = nick
+        self.target_chip.setText(f"→ {nick}  ✕")
+        self.target_chip.show()
+        self.reply_edit.setPlaceholderText(
+            f"шёпот для {nick} по-русски → EN даст «/w {nick} …»")
+        self.reply_edit.setFocus()
+
+    def clear_reply_target(self):
+        self.reply_target = None
+        self.target_chip.hide()
+        self.reply_edit.setPlaceholderText(
+            "ответ по-русски → EN в буфер (или /cbpos ...)")
+
     def on_anchor(self, url):
         s = url.toString()
         if s.startswith("nk:"):
             nick = s[3:]
+            self.set_reply_target(nick)
             QGuiApplication.clipboard().setText(f"/w {nick} ")
-            self.set_status(f"скопировано: /w {nick} — Ctrl+V в чат игры")
+            self.set_status(
+                f"ответ для {nick}: пиши по-русски и жми EN "
+                f"(или сразу Ctrl+V — «/w {nick}» уже в буфере)")
         elif s.startswith("m:"):
             try:
                 uid = int(s[2:])
@@ -534,13 +567,17 @@ class Overlay(QWidget):
                                 view.append_html(self.entry_html(entry, tcfg))
                 elif kind == "outgoing":
                     orig, trans = item[1], item[2]
-                    QGuiApplication.clipboard().setText(trans)
-                    entry = {"kind": "out", "orig": orig, "trans": trans,
-                             "plain": ""}
+                    target = item[3] if len(item) > 3 else None
+                    clip = f"/w {target} {trans}" if target else trans
+                    QGuiApplication.clipboard().setText(clip)
+                    entry = {"kind": "out", "orig": orig, "trans": clip,
+                             "target": target, "plain": ""}
                     self.history.append(entry)
                     for tcfg, view in zip(self.cfg["tabs"], self.views):
                         view.append_html(self.entry_html(entry, tcfg))
-                    self.set_status("скопировано — Ctrl+V в игре")
+                    self.set_status(
+                        f"в буфере: /w {target} … — Ctrl+V в чат игры"
+                        if target else "скопировано — Ctrl+V в игре")
                 elif kind == "status":
                     self.set_status(item[1])
                 elif kind == "error":
@@ -746,12 +783,13 @@ class Overlay(QWidget):
             return
         self.reply_edit.clear()
         self.set_status("перевожу…")
+        target = self.reply_target
 
         def work():
             try:
                 result = core.make_translator(
                     self.cfg, self.cfg["outgoing_target"]).translate(message)
-                self.q.put(("outgoing", message, result))
+                self.q.put(("outgoing", message, result, target))
             except Exception as e:
                 self.q.put(("status", f"перевод недоступен: {e}"))
 

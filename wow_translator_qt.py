@@ -85,18 +85,15 @@ def esc(text):
             .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-def rt_html(text):
-    """Заменяет {skull}/{rt8}/{череп}... на <img> метки цели."""
-    out, pos = [], 0
-    for m in core.RT_RE.finditer(text):
-        n = core.RT_ALIASES.get(m.group(1).lower())
-        if n is None:
-            continue
-        out.append(esc(text[pos:m.start()]))
-        out.append(f'<img src="rt:{n}">')
-        pos = m.end()
-    out.append(esc(text[pos:]))
-    return "".join(out)
+def blend(hex_color, base="#141419", k=0.30):
+    """Смесь цвета с фоном: приглушённая подложка для бейджа подсветки."""
+    c = QColor(hex_color)
+    b = QColor(base)
+    return QColor(
+        int(c.red() * k + b.red() * (1 - k)),
+        int(c.green() * k + b.green() * (1 - k)),
+        int(c.blue() * k + b.blue() * (1 - k)),
+    ).name()
 
 
 class MessageView(QTextBrowser):
@@ -450,6 +447,66 @@ class Overlay(QWidget):
     def _font_pts(self):
         return int(self.cfg.get("font_size", 11))
 
+    def _hl_regex(self):
+        """Скомпилированные правила подсветки: (regex, [цвета по группам])."""
+        rules = tuple(
+            (tuple(h["words"]), h["color"]) for h in self.cfg.get("highlights", [])
+            if h.get("words"))
+        if getattr(self, "_hl_key", None) != rules:
+            pats, colors = [], []
+            for i, (words, color) in enumerate(rules):
+                ws = [re.escape(w.lower()) for w in words if w]
+                if not ws:
+                    continue
+                pats.append(
+                    f"(?P<g{len(colors)}>(?<![a-zа-яё0-9])(?:{'|'.join(ws)})"
+                    r"(?![a-zа-яё0-9]))")
+                colors.append(color)
+            self._hl_key = rules
+            self._hl_re = re.compile("|".join(pats), re.IGNORECASE) if pats else None
+            self._hl_colors = colors
+        return self._hl_re, getattr(self, "_hl_colors", [])
+
+    def _hl(self, text):
+        """Экранирует текст и оборачивает ключевые слова бейджем."""
+        rx, colors = self._hl_regex()
+        if rx is None:
+            return esc(text)
+        out, pos = [], 0
+        for m in rx.finditer(text):
+            gi = next(i for i in range(len(colors))
+                      if m.group(f"g{i}") is not None)
+            c = colors[gi]
+            out.append(esc(text[pos:m.start()]))
+            out.append(
+                f'<span style="background-color:{blend(c)};color:{c};'
+                f'font-weight:600">&nbsp;{esc(m.group(0))}&nbsp;</span>')
+            pos = m.end()
+        out.append(esc(text[pos:]))
+        return "".join(out)
+
+    def fmt(self, text):
+        """Метки цели картинками + подсветка ключевых слов."""
+        out, pos = [], 0
+        for m in core.RT_RE.finditer(text):
+            n = core.RT_ALIASES.get(m.group(1).lower())
+            if n is None:
+                continue
+            out.append(self._hl(text[pos:m.start()]))
+            out.append(f'<img src="rt:{n}">')
+            pos = m.end()
+        out.append(self._hl(text[pos:]))
+        return "".join(out)
+
+    def _type_style(self, mtype):
+        st = self.cfg.get("chat_styles", {}).get(mtype) or {}
+        css = ""
+        if st.get("bold"):
+            css += "font-weight:600;"
+        if st.get("italic"):
+            css += "font-style:italic;"
+        return css
+
     def entry_html(self, entry, tcfg):
         base = self._font_pts()
         small = max(7, base - 2)
@@ -475,14 +532,17 @@ class Overlay(QWidget):
         if entry.get("show_source"):
             shown = body
 
-        parts = [f'<div style="font-size:{base}pt">']
+        family = self.cfg.get("font_family", "Segoe UI")
+        tstyle = self._type_style(mtype)
+        parts = [f'<div style="font-size:{base}pt;'
+                 f"font-family:'{family}';{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body
                 and self.cfg.get("show_original", True)):
             parts.append(
                 f'<a href="m:{uid}" style="color:#7a7a88;text-decoration:none;'
-                f'font-size:{small}pt">{rt_html(entry["orig"])}</a><br>')
+                f'font-size:{small}pt">{self.fmt(entry["orig"])}</a><br>')
         for chunk in entry["segments"]:
             text, tag = chunk[0], chunk[1]
             nick = chunk[2] if len(chunk) > 2 else None
@@ -495,10 +555,10 @@ class Overlay(QWidget):
             else:
                 parts.append(
                     f'<a href="m:{uid}" style="color:{ccolor};'
-                    f'text-decoration:none">{rt_html(text)}</a>')
+                    f'text-decoration:none">{self.fmt(text)}</a>')
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">'
-            f'{rt_html(shown)}</a>')
+            f'{self.fmt(shown)}</a>')
         parts.append("</div><div>&nbsp;</div>")
         return "".join(parts)
 

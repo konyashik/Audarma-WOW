@@ -108,6 +108,13 @@ class SettingsDialog(Dark):
         cb.setChecked(bool(self.cfg.get("show_original", True)))
         cb.toggled.connect(self._orig_changed)
         box.addWidget(cb)
+        style_btn = QPushButton("Шрифты и подсветка…")
+        style_btn.clicked.connect(
+            lambda: StyleDialog(self.owner).exec())
+        srow2 = QHBoxLayout()
+        srow2.addWidget(style_btn)
+        srow2.addStretch(1)
+        box.addLayout(srow2)
 
         # --- каналы ---
         header(box, "КАНАЛЫ И ВКЛАДКИ")
@@ -224,6 +231,182 @@ class SettingsDialog(Dark):
     def _check_gemini(key):
         ok, msg = core.gemini_check_key(key)
         return ok, {}, msg
+
+
+class StyleDialog(Dark):
+    """Шрифт, стили типов сообщений и подсветка ключевых слов."""
+
+    def __init__(self, owner):
+        super().__init__(owner, "Шрифты и подсветка")
+        from PySide6.QtWidgets import QFontComboBox, QColorDialog
+        self._QColorDialog = QColorDialog
+        self.resize(520, 640)
+        box = QVBoxLayout(self)
+
+        header(box, "ШРИФТ")
+        frow = QHBoxLayout()
+        combo = QFontComboBox()
+        from PySide6.QtGui import QFont
+        combo.setCurrentFont(QFont(self.cfg.get("font_family", "Segoe UI")))
+        combo.currentFontChanged.connect(self._font_family)
+        frow.addWidget(combo, 1)
+        frow.addWidget(QLabel("размер"))
+        spin = QSpinBox()
+        spin.setRange(8, 24)
+        spin.setValue(int(self.cfg.get("font_size", 11)))
+        spin.valueChanged.connect(self._font_size)
+        frow.addWidget(spin)
+        box.addLayout(frow)
+
+        header(box, "ТИПЫ СООБЩЕНИЙ: ЦВЕТ И НАЧЕРТАНИЕ")
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.NoFrame)
+        inner = QWidget()
+        grid = QVBoxLayout(inner)
+        grid.setSpacing(2)
+        area.setWidget(inner)
+        box.addWidget(area, 1)
+
+        for key, label in core.CHANNEL_TYPES:
+            row = QHBoxLayout()
+            lbl = QLabel(label)
+            lbl.setFixedWidth(200)
+            lbl.setStyleSheet(
+                f"color:{self.cfg['chat_colors'].get(key, '#ccc')};")
+            row.addWidget(lbl)
+            cbtn = QPushButton()
+            cbtn.setFixedSize(46, 20)
+            cbtn.setStyleSheet(
+                f"background:{self.cfg['chat_colors'].get(key)};"
+                "border-radius:3px;")
+            cbtn.clicked.connect(
+                lambda _, k=key, b=cbtn, l=lbl: self._pick_color(k, b, l))
+            row.addWidget(cbtn)
+            st = self.cfg["chat_styles"].get(key, {})
+            bold = QCheckBox("жирный")
+            bold.setChecked(bool(st.get("bold")))
+            bold.toggled.connect(
+                lambda on, k=key: self._set_style(k, "bold", on))
+            row.addWidget(bold)
+            ital = QCheckBox("курсив")
+            ital.setChecked(bool(st.get("italic")))
+            ital.toggled.connect(
+                lambda on, k=key: self._set_style(k, "italic", on))
+            row.addWidget(ital)
+            row.addStretch(1)
+            grid.addLayout(row)
+
+        header(box, "ПОДСВЕТКА КЛЮЧЕВЫХ СЛОВ")
+        hint = QLabel("слова через запятую; совпадения показываются цветным бейджем")
+        hint.setStyleSheet("color:#666;")
+        box.addWidget(hint)
+        self.hl_box = QVBoxLayout()
+        box.addLayout(self.hl_box)
+        for rule in self.cfg["highlights"]:
+            self._add_rule_row(rule)
+        addb = QPushButton("＋ правило")
+        addb.clicked.connect(
+            lambda: self._add_rule_row({"words": [], "color": "#ffd54a"},
+                                       new=True))
+        box.addWidget(addb, 0, Qt.AlignLeft)
+
+        done = QPushButton("Готово")
+        done.clicked.connect(self.accept)
+        box.addWidget(done, 0, Qt.AlignCenter)
+
+    # --- шрифт ---
+
+    def _font_family(self, font):
+        self.cfg["font_family"] = font.family()
+        core.save_config(self.cfg)
+        self.owner.rerender(keep_scroll=True)
+
+    def _font_size(self, v):
+        self.cfg["font_size"] = int(v)
+        core.save_config(self.cfg)
+        for view in self.owner.views:
+            view.refresh_icons()
+        self.owner.rerender(keep_scroll=True)
+
+    # --- типы ---
+
+    def _pick_color(self, key, btn, lbl):
+        from PySide6.QtGui import QColor
+        c = self._QColorDialog.getColor(
+            QColor(self.cfg["chat_colors"].get(key, "#ffffff")), self)
+        if not c.isValid():
+            return
+        self.cfg["chat_colors"][key] = c.name()
+        core.save_config(self.cfg)
+        btn.setStyleSheet(f"background:{c.name()}; border-radius:3px;")
+        lbl.setStyleSheet(f"color:{c.name()};")
+        self.owner.rerender(keep_scroll=True)
+
+    def _set_style(self, key, prop, on):
+        st = self.cfg["chat_styles"].setdefault(
+            key, {"bold": False, "italic": False})
+        st[prop] = bool(on)
+        core.save_config(self.cfg)
+        self.owner.rerender(keep_scroll=True)
+
+    # --- подсветка ---
+
+    def _add_rule_row(self, rule, new=False):
+        if new:
+            self.cfg["highlights"].append(rule)
+            core.save_config(self.cfg)
+        row = QHBoxLayout()
+        edit = QLineEdit(", ".join(rule.get("words", [])))
+        edit.setPlaceholderText("слова через запятую (ник, lf healer, санвелл...)")
+
+        def save_words():
+            rule["words"] = [w.strip() for w in edit.text().split(",")
+                             if w.strip()]
+            core.save_config(self.cfg)
+            self.owner._hl_key = None
+            self.owner.rerender(keep_scroll=True)
+
+        edit.editingFinished.connect(save_words)
+        row.addWidget(edit, 1)
+        cbtn = QPushButton()
+        cbtn.setFixedSize(46, 20)
+        cbtn.setStyleSheet(
+            f"background:{rule.get('color', '#ffd54a')}; border-radius:3px;")
+
+        def pick():
+            from PySide6.QtGui import QColor
+            c = self._QColorDialog.getColor(
+                QColor(rule.get("color", "#ffd54a")), self)
+            if c.isValid():
+                rule["color"] = c.name()
+                core.save_config(self.cfg)
+                cbtn.setStyleSheet(
+                    f"background:{c.name()}; border-radius:3px;")
+                self.owner._hl_key = None
+                self.owner.rerender(keep_scroll=True)
+
+        cbtn.clicked.connect(pick)
+        row.addWidget(cbtn)
+        rm = QPushButton("✕")
+        rm.setFixedWidth(28)
+        rm.setStyleSheet("color:#c66;")
+
+        def remove():
+            if rule in self.cfg["highlights"]:
+                self.cfg["highlights"].remove(rule)
+                core.save_config(self.cfg)
+                self.owner._hl_key = None
+                self.owner.rerender(keep_scroll=True)
+            for i in reversed(range(row.count())):
+                w = row.itemAt(i).widget()
+                if w:
+                    w.deleteLater()
+            self.hl_box.removeItem(row)
+
+        rm.clicked.connect(remove)
+        row.addWidget(rm)
+        self.hl_box.addLayout(row)
 
 
 class ChannelsDialog(Dark):

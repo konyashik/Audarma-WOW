@@ -93,6 +93,9 @@ DEFAULT_CONFIG = {
     "tabs": None,              # вкладки: [{name, types:[...], channels:[...]}]
     "bridge_hint": None,       # [x, y, cell, cols, rows] из команды /cbpos
     "ghost": 0,                # капля: 0 полный фон, 1 полупрозрачный, 2 прозрачный
+    "font_family": "Segoe UI",
+    "chat_styles": {},         # {тип: {bold, italic}} — начертание по типу
+    "highlights": [],          # [{words: [...], color: "#ffd54a"}]
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 
@@ -238,6 +241,19 @@ def load_config():
     saved = cfg.get("channels") or {}
     cfg["channels"] = {key: bool(saved.get(key, True)) for key, _ in CHANNEL_TYPES}
     cfg["custom_channels"] = dict(cfg.get("custom_channels") or {})
+    styles = cfg.get("chat_styles") if isinstance(cfg.get("chat_styles"), dict) else {}
+    cfg["chat_styles"] = {
+        k: {"bold": bool(v.get("bold")), "italic": bool(v.get("italic"))}
+        for k, v in styles.items() if isinstance(v, dict)
+    }
+    hls = []
+    for h in cfg.get("highlights") or []:
+        if isinstance(h, dict) and h.get("words"):
+            hls.append({
+                "words": [str(w).strip() for w in h["words"] if str(w).strip()],
+                "color": str(h.get("color") or "#ffd54a"),
+            })
+    cfg["highlights"] = hls
     all_types = [key for key, _ in CHANNEL_TYPES]
     tabs = []
     for t in cfg.get("tabs") or []:

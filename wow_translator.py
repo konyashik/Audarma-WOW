@@ -101,6 +101,7 @@ DEFAULT_CONFIG = {
     "mutes": [],               # [{words: [...], on: True}] — скрывать сообщения
     "mutes_enabled": True,     # общий выключатель фильтра (кнопка-воронка)
     "autohide_bar": True,      # прятать верхние кнопки, пока мышь не на окне
+    "clipboard_hotkey": True,  # глобальный хоткей «перевести буфер» (Ctrl+Alt+T)
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 
@@ -660,6 +661,22 @@ def reset_translator_cache():
 def make_translator(cfg, target):
     """Провайдер по глобальным настройкам (для исходящих сообщений)."""
     return translator_for(cfg, effective_provider(cfg, None), target)
+
+
+def translate_text(cfg, text):
+    """Перевод произвольного текста (для буфера обмена). Направление —
+    по языку: кириллица -> outgoing, иначе -> incoming. Возвращает
+    (перевод, целевой_код) или (None, None), если переводить нечего."""
+    text = (text or "").strip()
+    if len(NORM_RE.sub("", text)) < 2:
+        return None, None
+    target = cfg["outgoing_target"] if mostly_cyrillic(text) else cfg["incoming_target"]
+    prov = effective_provider(cfg, None)
+    try:
+        res = safe_translate(translator_for(cfg, prov, target), text)
+    except Exception:
+        res = safe_translate(translator_for(cfg, "google", target), text)
+    return (res, target) if res else (None, None)
 
 
 # Игровые ссылки [Предмет]/[Квест]: прячем от переводчика плейсхолдерами

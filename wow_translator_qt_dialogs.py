@@ -98,6 +98,18 @@ class SettingsDialog(Dark):
 
         auto.toggled.connect(auto_changed)
         box.addWidget(auto)
+
+        hk = QCheckBox("Глобальный хоткей Ctrl+Alt+T — перевести буфер обмена "
+                       "(скопируй текст, жми хоткей, вставь перевод)")
+        hk.setChecked(bool(self.cfg.get("clipboard_hotkey", True)))
+
+        def hk_changed(v):
+            self.cfg["clipboard_hotkey"] = bool(v)
+            core.save_config(self.cfg)
+            self.owner._register_hotkey()
+
+        hk.toggled.connect(hk_changed)
+        box.addWidget(hk)
         self._lang_row(box, "переводить чат на:", "incoming_target")
         self._lang_row(box, "свои ответы на:", "outgoing_target")
         self.tr_group = QButtonGroup(self)

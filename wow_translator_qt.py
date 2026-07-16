@@ -305,6 +305,49 @@ class Overlay(QWidget):
         self.hover_timer.start()
         self._alt_drag = None
         QApplication.instance().installEventFilter(self)
+        self._hotkey_id = 1
+        self._register_hotkey()
+
+    def _register_hotkey(self):
+        """Ctrl+Alt+T глобально: перевести буфер обмена и положить обратно."""
+        import ctypes
+        try:
+            hwnd = int(self.winId())
+            core.user32.UnregisterHotKey(hwnd, self._hotkey_id)
+            if self.cfg.get("clipboard_hotkey", True):
+                MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x1, 0x2, 0x4000
+                ok = core.user32.RegisterHotKey(
+                    hwnd, self._hotkey_id,
+                    MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, ord("T"))
+                core.log.info("глобальный хоткей Ctrl+Alt+T: %s",
+                              "ок" if ok else "занят другим приложением")
+        except Exception as e:
+            core.log.warning("хоткей не зарегистрирован: %s", e)
+
+    def nativeEvent(self, eventType, message):
+        import ctypes
+        from ctypes import wintypes
+        if eventType == "windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0312 and msg.wParam == self._hotkey_id:
+                self._translate_clipboard()
+        return False, 0
+
+    def _translate_clipboard(self):
+        text = QGuiApplication.clipboard().text()
+        if not text.strip():
+            self.set_status("буфер пуст — сначала скопируй текст (Ctrl+C)")
+            return
+        self.set_status("перевожу буфер…")
+
+        def work():
+            res, target = core.translate_text(self.cfg, text)
+            if res:
+                self.q.put(("clip_done", res, target))
+            else:
+                self.q.put(("status", "нечего переводить в буфере"))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def eventFilter(self, obj, ev):
         """Alt + левая кнопка в любом месте окна — перетаскивание."""
@@ -958,6 +1001,12 @@ class Overlay(QWidget):
                         f"в буфере: {target['cmd']} … — в игре хоткей "
                         "ChatBridge и Ctrl+V" if target else
                         "скопировано — в игре хоткей ChatBridge и Ctrl+V")
+                elif kind == "clip_done":
+                    res, target = item[1], item[2]
+                    QGuiApplication.clipboard().setText(res)
+                    self.set_status(
+                        f"переведено в буфер ({target.upper()}) — "
+                        "Ctrl+A, Ctrl+V в игре")
                 elif kind == "rerender":
                     self.rerender(keep_scroll=True)
                     if len(item) > 1:
@@ -1262,6 +1311,12 @@ class Overlay(QWidget):
     def mouseReleaseEvent(self, e):
         self._drag_pos = None
 
+    def _unregister_hotkey(self):
+        try:
+            core.user32.UnregisterHotKey(int(self.winId()), self._hotkey_id)
+        except Exception:
+            pass
+
     def closeEvent(self, e):
         # крестик сворачивает в трей; настоящий выход — из меню трея
         if not getattr(self, "_quitting", False) and self.tray.isVisible():
@@ -1279,6 +1334,7 @@ class Overlay(QWidget):
         for w in (self.worker, self.log_worker, self.bridge_worker):
             w.stop_event.set()
         core.gemini_store_usage(self.cfg)
+        self._unregister_hotkey()
         self._save_geometry()
         self.tray.hide()
         e.accept()

@@ -1098,7 +1098,9 @@ class Overlay(QWidget):
 
     def _apply_ghost(self):
         mode = int(self.cfg.get("ghost") or 0)
-        alpha = {0: 245, 1: 150, 2: 0}[mode]
+        # alpha=2 (не 0!) в прозрачном режиме: визуально невидимо, но пиксели
+        # непрозрачны, иначе Windows пропускает клики сквозь окно в игру
+        alpha = {0: 245, 1: 150, 2: 2}[mode]
         self._bg_alpha = alpha
         self.setWindowOpacity(
             self.cfg.get("opacity", 1.0) if mode == 0 else 1.0)
@@ -1111,12 +1113,12 @@ class Overlay(QWidget):
     def paintEvent(self, e):
         from PySide6.QtGui import QPainter, QBrush
         alpha = getattr(self, "_bg_alpha", 245)
-        if alpha <= 0:
-            return  # полная прозрачность — подложки нет вовсе
+        mode = int(self.cfg.get("ghost") or 0)
         rect = self.rect()
-        # подложка начинается под кнопками во всех темах:
-        # кнопки «парят» сами по себе, без общей плашки
-        if hasattr(self, "bar_wrap"):
+        # полный фон — плашка на всё окно; полу/прозрачный — от вкладок вниз,
+        # кнопки «парят». В прозрачном alpha=2: невидимо, но зона ленты
+        # ловит клики (иначе Windows пропускает их сквозь окно в игру).
+        if mode > 0 and hasattr(self, "bar_wrap"):
             rect = rect.adjusted(0, self.bar_wrap.geometry().bottom() + 4, 0, 0)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)

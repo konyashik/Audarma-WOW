@@ -106,11 +106,48 @@ class MessageView(QTextBrowser):
         self.setFrameShape(QFrame.NoFrame)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.anchorClicked.connect(owner.on_anchor)
         self.viewport().setAutoFillBackground(False)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setMouseTracking(True)
         self.document().setDocumentMargin(8)
         self._load_rt_icons()
+
+    def _href_at(self, pos):
+        """Ссылка точно под курсором (ник/канал — точечные цели)."""
+        return self.anchorAt(pos)
+
+    def _msg_href_in_row(self, pos):
+        """m:uid сообщения в строке под курсором — по всей ширине, даже
+        если клик пришёлся в пустоту справа от текста."""
+        cur = self.cursorForPosition(pos)
+        block = cur.block()
+        it = block.begin()
+        while not it.atEnd():
+            href = it.fragment().charFormat().anchorHref()
+            if href.startswith("m:"):
+                return href
+            it += 1
+        return None
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and not (
+                QApplication.keyboardModifiers() & Qt.AltModifier):
+            href = self._href_at(e.pos())
+            if href.startswith(("nk:", "c:")):
+                self.owner.on_anchor(QUrl(href))
+                return
+            row = self._msg_href_in_row(e.pos())
+            if row:
+                self.owner.on_anchor(QUrl(row))
+                return
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        # рука над кликабельным (ник/канал/любая строка сообщения)
+        over = bool(self._href_at(e.pos()) or self._msg_href_in_row(e.pos()))
+        self.viewport().setCursor(Qt.PointingHandCursor if over
+                                  else Qt.ArrowCursor)
+        super().mouseMoveEvent(e)
 
     def _load_rt_icons(self):
         px = max(12, int(self.owner.cfg.get("font_size", 11) * 1.6))
@@ -653,7 +690,7 @@ class Overlay(QWidget):
         family = self.cfg.get("font_family", "Segoe UI")
         tstyle = self._type_style(mtype)
         parts = [f'<div style="font-size:{base}pt;'
-                 f"font-family:'{family}';{tstyle}\">"]
+                 f"font-family:'{family}';margin-bottom:6px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body
@@ -696,7 +733,7 @@ class Overlay(QWidget):
             parts.append(
                 f' <span style="color:#555;font-size:{max(6, small - 1)}pt">'
                 f'{mark}</span>')
-        parts.append("</div><div>&nbsp;</div>")
+        parts.append("</div>")
         return "".join(parts)
 
     def set_reply_target(self, cmd, label, color="#ff80ff"):

@@ -403,11 +403,9 @@ class Overlay(QWidget):
         return False
 
     def _chrome_widgets(self):
-        # панель, вкладки, поле ответа — прячутся вместе, остаётся чат
-        w = [self.bar_wrap, self.tabbar_wrap, self.reply_wrap]
-        if self.search_visible:
-            w.append(self.search_wrap)
-        return w
+        # панель, вкладки, поле ответа — прячутся вместе, остаётся чат.
+        # у всех зарезервировано место (RetainSizeWhenHidden) — лента не прыгает
+        return [self.bar_wrap, self.tabbar_wrap, self.reply_wrap]
 
     def _hover_tick(self):
         """Панель/вкладки/ввод видны только когда мышь над окном."""
@@ -577,6 +575,9 @@ class Overlay(QWidget):
         # вкладки (прячутся вместе с панелью — без наведения только чат)
         self.tabbar_wrap = QWidget()
         self.tabbar_wrap.setAttribute(Qt.WA_TranslucentBackground, True)
+        tsp = self.tabbar_wrap.sizePolicy()
+        tsp.setRetainSizeWhenHidden(True)  # место сохраняется — лента не прыгает
+        self.tabbar_wrap.setSizePolicy(tsp)
         self.tabbar = QHBoxLayout(self.tabbar_wrap)
         self.tabbar.setContentsMargins(0, 0, 0, 0)
         self.tabbar.setSpacing(4)

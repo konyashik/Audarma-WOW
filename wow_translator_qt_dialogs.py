@@ -85,6 +85,19 @@ class SettingsDialog(Dark):
 
         # --- переводчик ---
         header(box, "ПЕРЕВОДЧИК")
+        auto = QCheckBox("Переводить автоматически "
+                         "(выкл — оригиналы, перевод по клику на сообщение)")
+        auto.setChecked(bool(self.cfg.get("auto_translate", True)))
+
+        def auto_changed(v):
+            self.cfg["auto_translate"] = bool(v)
+            core.save_config(self.cfg)
+            self.owner.set_status(
+                "перевод: автоматический" if v
+                else "перевод по клику — квота тратится только на нужное")
+
+        auto.toggled.connect(auto_changed)
+        box.addWidget(auto)
         self._lang_row(box, "переводить чат на:", "incoming_target")
         self._lang_row(box, "свои ответы на:", "outgoing_target")
         self.tr_group = QButtonGroup(self)

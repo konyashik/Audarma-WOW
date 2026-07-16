@@ -751,9 +751,37 @@ class Overlay(QWidget):
                 return
             entry = next((e for e in self.history
                           if e.get("uid") == uid), None)
-            if not entry or not (entry.get("meta") or {}).get("body"):
+            if not entry:
                 return
-            if not entry.get("orig"):
+            meta = entry.get("meta") or {}
+            body = meta.get("body")
+            if not body:
+                return
+            trans = meta.setdefault("translations", {})
+            tcfg = self.cfg["tabs"][self.active_tab] \
+                if self.active_tab < len(self.cfg["tabs"]) else {}
+            prov = core.effective_provider(self.cfg, tcfg.get("translator"))
+            if (prov not in trans and not entry.get("show_source")
+                    and not core.mostly_cyrillic(body)):
+                # перевода ещё нет — переводим этот один по клику
+                self.set_status("перевожу…")
+
+                def work():
+                    try:
+                        res = core.safe_translate(
+                            core.translator_for(
+                                self.cfg, prov, self.cfg["incoming_target"]),
+                            body)
+                        if res:
+                            trans[prov] = res
+                            meta.setdefault("translated_by", {})[prov] = prov
+                            entry["plain"] = (entry.get("plain", "")
+                                              + " " + res.lower())
+                            self.q.put(("rerender", "переведено"))
+                    except Exception as e:
+                        self.q.put(("status", f"перевод недоступен: {e}"))
+
+                threading.Thread(target=work, daemon=True).start()
                 return
             entry["show_source"] = not entry.get("show_source")
             self.rerender(keep_scroll=True)
@@ -842,6 +870,10 @@ class Overlay(QWidget):
                         f"в буфере: {target['cmd']} … — в игре хоткей "
                         "ChatBridge и Ctrl+V" if target else
                         "скопировано — в игре хоткей ChatBridge и Ctrl+V")
+                elif kind == "rerender":
+                    self.rerender(keep_scroll=True)
+                    if len(item) > 1:
+                        self.set_status(item[1])
                 elif kind == "status":
                     self.set_status(item[1])
                 elif kind == "error":

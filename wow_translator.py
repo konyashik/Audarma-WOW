@@ -91,6 +91,7 @@ DEFAULT_CONFIG = {
     "show_original": True,     # показывать ли оригинал над переводом
     "borderless": True,        # окно без системного заголовка
     "russian_whisper": True,   # русский шёпот показывать без перевода
+    "auto_translate": True,    # False: показывать оригинал, перевод по клику
     "tabs": None,              # вкладки: [{name, types:[...], channels:[...]}]
     "bridge_hint": None,       # [x, y, cell, cols, rows] из команды /cbpos
     "ghost": 0,                # капля: 0 полный фон, 1 полупрозрачный, 2 прозрачный
@@ -1298,7 +1299,9 @@ class CaptureWorker(threading.Thread):
             idx_m = re.search(r"[\[\(|]\s*(\d+)\s*[.,]", prefix)
             meta = {"mtype": mtype, "chan": chan, "body": body,
                     "chan_idx": idx_m.group(1) if idx_m else None}
-            if mostly_cyrillic(body):
+            if not self.cfg.get("auto_translate", True):
+                pass  # ручной режим: показываем оригинал, перевод по клику
+            elif mostly_cyrillic(body):
                 if not keep:
                     continue  # уже по-русски
             else:
@@ -1308,7 +1311,7 @@ class CaptureWorker(threading.Thread):
                     continue
             meta["translations"] = translations
             segments = self._prefix_segments(prefix, msg["words"], color_img, scale, mtype)
-            self.out.put(("pair", line if translations else "", segments, meta))
+            self.out.put(("pair", line, segments, meta))
 
     def _prefix_segments(self, prefix, words, color_img, scale, mtype):
         """Префикс кусками: всё в цвете типа сообщения, ник — в цвете,
@@ -1517,7 +1520,9 @@ class LogTailWorker(threading.Thread):
         idx_m = re.search(r"[\[\(|]\s*(\d+)\s*[.,]", prefix)
         meta = {"mtype": mtype, "chan": chan, "body": body,
                 "chan_idx": idx_m.group(1) if idx_m else None}
-        if mostly_cyrillic(body):
+        if not self.cfg.get("auto_translate", True):
+            pass  # ручной режим: показываем оригинал, перевод по клику
+        elif mostly_cyrillic(body):
             if not keep:
                 return
         else:
@@ -1539,7 +1544,7 @@ class LogTailWorker(threading.Thread):
             segments = [(ts + prefix + " ", tag)]
         elif ts:
             segments = [(ts, tag)]
-        self.out.put(("pair", ts + rest if translations else "", segments, meta))
+        self.out.put(("pair", ts + rest, segments, meta))
 
 
 # ---------- пиксельный мост (аддон ChatBridge) ----------
@@ -1808,7 +1813,9 @@ class AddonBridgeWorker(threading.Thread):
         translations = {}
         meta = {"mtype": mtype, "chan": chan, "body": text,
                 "chan_idx": chan_idx}
-        if mostly_cyrillic(text):
+        if not self.cfg.get("auto_translate", True):
+            pass  # ручной режим: показываем оригинал, перевод по клику
+        elif mostly_cyrillic(text):
             if not keep_untranslated:
                 return
         else:
@@ -1824,9 +1831,7 @@ class AddonBridgeWorker(threading.Thread):
         segments = [(f"{ts}[{label}] ", tag)]
         if sender:
             segments += [(sender, nick_tag, sender), (": ", tag)]
-        orig = ""
-        if translations:
-            orig = f"{ts}[{label}] {sender}: {text}" if sender else f"{ts}[{label}] {text}"
+        orig = f"{ts}[{label}] {sender}: {text}" if sender else f"{ts}[{label}] {text}"
         self.out.put(("pair", orig, segments, meta))
 
 

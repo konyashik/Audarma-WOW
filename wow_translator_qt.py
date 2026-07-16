@@ -118,11 +118,10 @@ class MessageView(QTextBrowser):
         """Ссылка точно под курсором (ник/канал — точечные цели)."""
         return self.anchorAt(pos)
 
-    def _msg_href_in_row(self, pos):
-        """m:uid сообщения в строке под курсором — по всей ширине, даже
-        если клик пришёлся в пустоту справа от текста."""
-        cur = self.cursorForPosition(pos)
-        block = cur.block()
+    @staticmethod
+    def _block_uid(block):
+        if not block.isValid():
+            return None
         it = block.begin()
         while not it.atEnd():
             href = it.fragment().charFormat().anchorHref()
@@ -130,6 +129,15 @@ class MessageView(QTextBrowser):
                 return href
             it += 1
         return None
+
+    def _msg_href_in_row(self, pos):
+        """m:uid сообщения под курсором — по всей ширине и высоте блока,
+        включая вертикальные отступы (ищем в ближайших блоках)."""
+        cur = self.cursorForPosition(pos)
+        block = cur.block()
+        return (self._block_uid(block)
+                or self._block_uid(block.previous())
+                or self._block_uid(block.next()))
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and not (
@@ -728,8 +736,9 @@ class Overlay(QWidget):
 
         family = self.cfg.get("font_family", "Segoe UI")
         tstyle = self._type_style(mtype)
-        parts = [f'<div style="font-size:{base}pt;'
-                 f"font-family:'{family}';margin-bottom:6px;{tstyle}\">"]
+        # line-height раздувает высоту строки -> крупнее клик-таргет
+        parts = [f'<div style="font-size:{base}pt;line-height:150%;'
+                 f"font-family:'{family}';margin-bottom:4px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body

@@ -18,7 +18,9 @@ os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
 
 import wow_translator as core
 
-from PySide6.QtCore import Qt, QTimer, QUrl, QPoint, QRect, QSize, QEvent
+from PySide6.QtCore import (
+    Qt, QTimer, QUrl, QPoint, QRect, QSize, QEvent, QPropertyAnimation,
+)
 from PySide6.QtGui import (
     QAction, QColor, QFont, QGuiApplication, QIcon, QPixmap, QTextDocument,
     QCursor,
@@ -307,6 +309,37 @@ class Overlay(QWidget):
         QApplication.instance().installEventFilter(self)
         self._hotkey_id = 1
         self._register_hotkey()
+        self._chat_hidden = False
+        self._base_opacity = 1.0
+        self.idle_timer = QTimer(self, singleShot=True, interval=60000,
+                                 timeout=self._idle_hide)
+
+    # ---------- гашение чата по бездействию ----------
+
+    def _note_activity(self):
+        """Новое сообщение в активной вкладке или наведение мыши."""
+        if not self.cfg.get("idle_hide", False):
+            return
+        self._show_chat()
+        self.idle_timer.start()
+
+    def _show_chat(self):
+        if self._chat_hidden:
+            self._chat_hidden = False
+            self._fade_to(self._base_opacity)
+
+    def _idle_hide(self):
+        if (self.cfg.get("idle_hide", False) and not self._chat_hidden
+                and not self._hover_in):
+            self._chat_hidden = True
+            self._fade_to(0.0)
+
+    def _fade_to(self, target):
+        self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade.setDuration(500)
+        self._fade.setStartValue(self.windowOpacity())
+        self._fade.setEndValue(target)
+        self._fade.start()
 
     def _register_hotkey(self):
         """Ctrl+Alt+T глобально: перевести буфер обмена и положить обратно."""
@@ -390,6 +423,8 @@ class Overlay(QWidget):
             self._hover_in = inside
             for x in self._chrome_widgets():
                 x.setVisible(inside)
+        if inside:  # мышь на окне — держим чат живым
+            self._note_activity()
 
     def _gemini_in_use(self):
         if not (self.cfg.get("gemini_api_keys")
@@ -1003,6 +1038,11 @@ class Overlay(QWidget):
                         for tcfg, view in zip(self.cfg["tabs"], self.views):
                             if core.tab_matches(tcfg, meta):
                                 view.append_html(self.entry_html(entry, tcfg))
+                        # активной вкладке пришло новое — оживляем чат
+                        active = self.cfg["tabs"][self.active_tab] \
+                            if self.active_tab < len(self.cfg["tabs"]) else None
+                        if active and core.tab_matches(active, meta):
+                            self._note_activity()
                 elif kind == "outgoing":
                     orig, trans = item[1], item[2]
                     target = item[3] if len(item) > 3 else None
@@ -1168,8 +1208,9 @@ class Overlay(QWidget):
         # непрозрачны, иначе Windows пропускает клики сквозь окно в игру
         alpha = {0: 245, 1: 150, 2: 2}[mode]
         self._bg_alpha = alpha
-        self.setWindowOpacity(
-            self.cfg.get("opacity", 1.0) if mode == 0 else 1.0)
+        self._base_opacity = self.cfg.get("opacity", 1.0) if mode == 0 else 1.0
+        if not getattr(self, "_chat_hidden", False):
+            self.setWindowOpacity(self._base_opacity)
         # индикация режима на самой кнопке-капле
         self.ghost_btn.setProperty("ghostmode", str(mode))
         self.ghost_btn.style().unpolish(self.ghost_btn)

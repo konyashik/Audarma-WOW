@@ -163,6 +163,22 @@ class SettingsDialog(Dark):
 
         ah.toggled.connect(ah_changed)
         box.addWidget(ah)
+
+        ih = QCheckBox("Гасить чат через минуту без новых сообщений "
+                       "(оживает при новом или наведении мыши)")
+        ih.setChecked(bool(self.cfg.get("idle_hide", False)))
+
+        def ih_changed(v):
+            self.cfg["idle_hide"] = bool(v)
+            core.save_config(self.cfg)
+            if v:
+                self.owner.idle_timer.start()
+            else:
+                self.owner.idle_timer.stop()
+                self.owner._show_chat()
+
+        ih.toggled.connect(ih_changed)
+        box.addWidget(ih)
         style_btn = QPushButton("Шрифты и подсветка…")
         style_btn.clicked.connect(
             lambda: StyleDialog(self.owner).exec())

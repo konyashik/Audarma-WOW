@@ -164,9 +164,14 @@ class MessageView(QTextBrowser):
         return sb.value() >= sb.maximum() - 8
 
     def append_html(self, html):
+        from PySide6.QtGui import QTextBlockFormat
         follow = self.at_bottom()
         cur = self.textCursor()
         cur.movePosition(cur.MoveOperation.End)
+        if not self.document().isEmpty():
+            # каждое сообщение — свой блок; иначе Qt склеивает соседние
+            # <div> при потоковой вставке в одну строку
+            cur.insertBlock(QTextBlockFormat())
         cur.insertHtml(html)
         if follow:
             self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())

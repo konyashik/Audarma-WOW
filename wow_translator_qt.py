@@ -592,6 +592,18 @@ class Overlay(QWidget):
         self._rebuild_tabbar()
         self.root_box.addWidget(self.stack, 1)
 
+        # плавающая кнопка «к последнему» — видна, когда автопрокрутка на паузе
+        self.jump_btn = QToolButton(self)
+        self.jump_btn.setIcon(self.icons["scroll"])
+        self.jump_btn.setIconSize(QSize(18, 18))
+        self.jump_btn.setToolTip("К последнему сообщению")
+        self.jump_btn.setFixedSize(34, 34)
+        self.jump_btn.setStyleSheet(
+            f"QToolButton{{background:{ACCENT};border-radius:17px;}}"
+            "QToolButton:hover{background:#5a6dc0;}")
+        self.jump_btn.clicked.connect(lambda: self._set_autoscroll(True))
+        self.jump_btn.hide()
+
         # поиск (скрыт)
         self.search_row = QHBoxLayout()
         self.search_edit = QLineEdit()
@@ -685,6 +697,7 @@ class Overlay(QWidget):
         if at_bottom != self.autoscroll:
             self.autoscroll = at_bottom
             self.scroll_btn.setChecked(at_bottom)
+            self._update_jump_btn()
 
     def _set_autoscroll(self, on):
         self.autoscroll = on
@@ -695,6 +708,22 @@ class Overlay(QWidget):
                 sb = v.verticalScrollBar()
                 sb.setValue(sb.maximum())
             self._scroll_guard = False
+        self._update_jump_btn()
+
+    def _update_jump_btn(self):
+        if not hasattr(self, "jump_btn"):
+            return
+        show = not self.autoscroll
+        self.jump_btn.setVisible(show)
+        if show:
+            self._place_jump()
+            self.jump_btn.raise_()
+
+    def _place_jump(self):
+        g = self.stack.geometry()
+        self.jump_btn.move(
+            g.right() - self.jump_btn.width() - 10,
+            g.bottom() - self.jump_btn.height() - 6)
 
     def toggle_autoscroll(self):
         self._set_autoscroll(not self.autoscroll)
@@ -1354,6 +1383,8 @@ class Overlay(QWidget):
     def resizeEvent(self, e):
         if hasattr(self, "_geo_timer") and not self._pin_hidden:
             self._geo_timer.start()
+        if getattr(self, "jump_btn", None) and self.jump_btn.isVisible():
+            QTimer.singleShot(0, self._place_jump)
         super().resizeEvent(e)
 
     # ---------- перетаскивание ----------

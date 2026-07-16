@@ -111,6 +111,8 @@ class MessageView(QTextBrowser):
         self.setMouseTracking(True)
         self.document().setDocumentMargin(8)
         self._load_rt_icons()
+        self.verticalScrollBar().valueChanged.connect(
+            lambda _: owner._scroll_changed(self))
 
     def _href_at(self, pos):
         """Ссылка точно под курсором (ник/канал — точечные цели)."""
@@ -165,7 +167,7 @@ class MessageView(QTextBrowser):
 
     def append_html(self, html):
         from PySide6.QtGui import QTextBlockFormat
-        follow = self.at_bottom()
+        follow = self.owner.autoscroll
         cur = self.textCursor()
         cur.movePosition(cur.MoveOperation.End)
         if not self.document().isEmpty():
@@ -254,6 +256,8 @@ class Overlay(QWidget):
         self.history = []
         self._uid_seq = 0
         self.user_paused = False
+        self.autoscroll = True
+        self._scroll_guard = False
         self.search_visible = False
         self._drag_pos = None
         self._pin_hidden = False
@@ -405,7 +409,7 @@ class Overlay(QWidget):
     def _build_icons(self):
         self.icons = {}
         for name in ("plug", "play", "pause", "search", "mountain", "drop",
-                     "funnel", "pin", "clear", "gear", "close"):
+                     "funnel", "scroll", "pin", "clear", "gear", "close"):
             self.icons[name] = QIcon(pil_pixmap(core.draw_ui_icon(name, 18)))
 
     # ---------- UI ----------
@@ -452,6 +456,11 @@ class Overlay(QWidget):
                                   self.toggle_mutes, True)
         self.mute_btn.setChecked(bool(self.cfg.get("mutes_enabled", True)))
         bar.addWidget(self.mute_btn)
+        self.scroll_btn = self._btn(
+            "scroll", "Автопрокрутка к новым сообщениям",
+            self.toggle_autoscroll, True)
+        self.scroll_btn.setChecked(True)
+        bar.addWidget(self.scroll_btn)
         self.pin_btn = self._btn("pin", "Прятаться вместе с игрой", self.toggle_pinned, True)
         self.pin_btn.setChecked(bool(self.cfg.get("pinned")))
         bar.addWidget(self.pin_btn)
@@ -563,6 +572,31 @@ class Overlay(QWidget):
             "padding: 3px 10px; border: 1px solid #2e2e3a;")
         plus.clicked.connect(self.add_tab)
         self.tabbar.addWidget(plus)
+
+    def _scroll_changed(self, view):
+        # реагируем только на активную вкладку и не на собственный автоскролл
+        if self._scroll_guard or view is not self.stack.currentWidget():
+            return
+        sb = view.verticalScrollBar()
+        at_bottom = sb.value() >= sb.maximum() - 4
+        if at_bottom != self.autoscroll:
+            self.autoscroll = at_bottom
+            self.scroll_btn.setChecked(at_bottom)
+
+    def _set_autoscroll(self, on):
+        self.autoscroll = on
+        self.scroll_btn.setChecked(on)
+        if on:
+            self._scroll_guard = True
+            for v in self.views:
+                sb = v.verticalScrollBar()
+                sb.setValue(sb.maximum())
+            self._scroll_guard = False
+
+    def toggle_autoscroll(self):
+        self._set_autoscroll(not self.autoscroll)
+        self.set_status("автопрокрутка включена" if self.autoscroll
+                        else "автопрокрутка на паузе — долистай вниз, чтобы вернуть")
 
     def select_tab(self, i):
         self.active_tab = max(0, min(i, len(self.views) - 1))
@@ -795,6 +829,9 @@ class Overlay(QWidget):
                           if e.get("uid") == uid), None)
             if not entry:
                 return
+            # читаю сообщение — лента не должна убегать вниз
+            if self.autoscroll:
+                self._set_autoscroll(False)
             meta = entry.get("meta") or {}
             body = meta.get("body")
             if not body:

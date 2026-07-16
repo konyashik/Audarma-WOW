@@ -1009,6 +1009,13 @@ def draw_ui_icon(name, px):
         d.rounded_rectangle((S * 0.18, S * 0.30, S * 0.82, S * 0.64),
                             radius=S * 0.10, fill=col)
         d.rectangle((S * 0.45, S * 0.64, S * 0.55, S * 0.92), fill=col)
+    elif name == "scroll":  # автопрокрутка — стрелка вниз к линии
+        col = "#7dc9d8"
+        d.line((c, S * 0.12, c, S * 0.62), fill=col, width=max(4, int(S * 0.10)))
+        d.polygon([(S * 0.30, S * 0.48), (S * 0.70, S * 0.48), (c, S * 0.74)],
+                  fill=col)
+        d.line((S * 0.22, S * 0.88, S * 0.78, S * 0.88), fill=col,
+               width=max(4, int(S * 0.09)))
     elif name == "funnel":  # воронка — фильтр сообщений
         col = "#c9a15e"
         d.polygon([(S * 0.10, S * 0.10), (S * 0.90, S * 0.10),

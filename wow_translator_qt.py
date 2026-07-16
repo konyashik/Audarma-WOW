@@ -369,18 +369,27 @@ class Overlay(QWidget):
             pass
         return False
 
+    def _chrome_widgets(self):
+        # панель, вкладки, поле ответа — прячутся вместе, остаётся чат
+        w = [self.bar_wrap, self.tabbar_wrap, self.reply_wrap]
+        if self.search_visible:
+            w.append(self.search_wrap)
+        return w
+
     def _hover_tick(self):
-        """Верхние кнопки видны только когда мышь над окном."""
+        """Панель/вкладки/ввод видны только когда мышь над окном."""
         if not self.cfg.get("autohide_bar", True):
-            if not self.bar_wrap.isVisible():
-                self.bar_wrap.show()
+            for x in self._chrome_widgets():
+                if not x.isVisible():
+                    x.show()
             self._hover_in = None
             return
         inside = (self.isVisible()
                   and self.frameGeometry().contains(QCursor.pos()))
         if inside != self._hover_in:
             self._hover_in = inside
-            self.bar_wrap.setVisible(inside)
+            for x in self._chrome_widgets():
+                x.setVisible(inside)
 
     def _gemini_in_use(self):
         if not (self.cfg.get("gemini_api_keys")
@@ -530,13 +539,14 @@ class Overlay(QWidget):
         bar.addWidget(self._btn("close", "Закрыть", self.close))
         self.root_box.addWidget(self.bar_wrap)
 
-        # вкладки
-        self.tabbar = QHBoxLayout()
+        # вкладки (прячутся вместе с панелью — без наведения только чат)
+        self.tabbar_wrap = QWidget()
+        self.tabbar_wrap.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.tabbar = QHBoxLayout(self.tabbar_wrap)
+        self.tabbar.setContentsMargins(0, 0, 0, 0)
         self.tabbar.setSpacing(4)
-        tabrow = QHBoxLayout()
-        tabrow.addLayout(self.tabbar)
-        tabrow.addStretch(1)
-        self.root_box.addLayout(tabrow)
+        self.tabbar.addStretch(1)
+        self.root_box.addWidget(self.tabbar_wrap)
 
         self.stack = QStackedWidget()
         self.stack.setStyleSheet("background:transparent;")
@@ -561,8 +571,14 @@ class Overlay(QWidget):
         self.search_wrap.hide()
         self.root_box.addWidget(self.search_wrap)
 
-        # ответ
-        reply = QHBoxLayout()
+        # ответ (прячется вместе с панелью)
+        self.reply_wrap = QWidget()
+        self.reply_wrap.setAttribute(Qt.WA_TranslucentBackground, True)
+        rsp = self.reply_wrap.sizePolicy()
+        rsp.setRetainSizeWhenHidden(True)
+        self.reply_wrap.setSizePolicy(rsp)
+        reply = QHBoxLayout(self.reply_wrap)
+        reply.setContentsMargins(0, 0, 0, 0)
         self.reply_target = None
         self.target_chip = QPushButton()
         self.target_chip.setStyleSheet(
@@ -588,7 +604,7 @@ class Overlay(QWidget):
         reply.addWidget(self.reply_edit, 1)
         reply.addWidget(self.en_btn)
         reply.addWidget(grip, 0, Qt.AlignBottom)
-        self.root_box.addLayout(reply)
+        self.root_box.addWidget(self.reply_wrap)
 
         self.setStyleSheet(APP_QSS)
         self._apply_dungeon_btn()
@@ -623,6 +639,7 @@ class Overlay(QWidget):
             "padding: 3px 10px; border: 1px solid #2e2e3a;")
         plus.clicked.connect(self.add_tab)
         self.tabbar.addWidget(plus)
+        self.tabbar.addStretch(1)
 
     def _scroll_changed(self, view):
         # реагируем только на активную вкладку и не на собственный автоскролл

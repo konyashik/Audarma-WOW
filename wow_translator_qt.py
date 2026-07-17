@@ -161,6 +161,30 @@ class MessageView(QTextBrowser):
                                   else Qt.ArrowCursor)
         super().mouseMoveEvent(e)
 
+    def paintEvent(self, e):
+        # скруглённая подсветка выбранного сообщения — под текстом
+        from PySide6.QtGui import QPainter, QColor
+        uid = getattr(self.owner, "_focus_uid", None)
+        if uid is not None:
+            doc = self.document()
+            block = doc.firstBlock()
+            target = f"m:{uid}"
+            while block.isValid():
+                if MessageView._block_uid(block) == target:
+                    r = doc.documentLayout().blockBoundingRect(block)
+                    off = self.verticalScrollBar().value()
+                    p = QPainter(self.viewport())
+                    p.setRenderHint(QPainter.Antialiasing)
+                    p.setBrush(QColor(0x2b, 0x33, 0x50, 235))
+                    p.setPen(Qt.NoPen)
+                    rect = r.adjusted(2, -1, -6, -3)
+                    rect.moveTop(rect.top() - off)
+                    p.drawRoundedRect(rect, 7, 7)
+                    p.end()
+                    break
+                block = block.next()
+        super().paintEvent(e)
+
     def _load_rt_icons(self):
         px = max(12, int(self.owner.cfg.get("font_size", 11) * 1.6))
         for n in range(1, 9):
@@ -863,12 +887,10 @@ class Overlay(QWidget):
 
         family = self.cfg.get("font_family", "Segoe UI")
         tstyle = self._type_style(mtype)
-        # подсветка выбранного (кликнутого) сообщения — чтобы не потерять
-        focused = "background-color:#2b3350;" \
-            if uid == getattr(self, "_focus_uid", None) else ""
-        # line-height раздувает высоту строки -> крупнее клик-таргет
+        # подсветка выбранного рисуется в MessageView.paintEvent (скруглённая
+        # с отступами) — тут только небольшой отступ между сообщениями
         parts = [f'<div style="font-size:{base}pt;line-height:150%;'
-                 f"font-family:'{family}';margin-bottom:4px;{focused}{tstyle}\">"]
+                 f"font-family:'{family}';margin-bottom:6px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body

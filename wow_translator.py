@@ -97,18 +97,24 @@ def setup_logging(debug=False):
     root.setLevel(logging.DEBUG if debug else logging.INFO)
     log.info("=== запуск, debug=%s ===", debug)
 
-# APP_DIR — где лежит exe (рядом файлы аддона). DATA_DIR — куда пишем конфиг
-# и логи: рядом с exe для portable, в %LOCALAPPDATA%\Audarma при установке
-# в Program Files (иначе нет прав на запись).
+IS_MAC = sys.platform == "darwin"
+IS_WIN = sys.platform == "win32"
+
+# APP_DIR — где лежит исполняемый файл (рядом файлы аддона). DATA_DIR — куда
+# пишем конфиг и логи: рядом для portable; в системной папке пользователя при
+# установке в Program Files (Win) или .app-бандл (Mac), где нет прав на запись.
 if getattr(sys, "frozen", False):
     APP_DIR = Path(sys.executable).parent
-    _pf = os.environ.get("ProgramFiles", ""), os.environ.get(
-        "ProgramFiles(x86)", "")
-    _in_pf = any(p and str(APP_DIR).lower().startswith(p.lower()) for p in _pf)
-    if _in_pf:
-        DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or APP_DIR) / "Audarma"
+    if IS_MAC:
+        # внутри .app писать нельзя -> ~/Library/Application Support/Audarma
+        DATA_DIR = Path.home() / "Library" / "Application Support" / "Audarma"
     else:
-        DATA_DIR = APP_DIR
+        _pf = os.environ.get("ProgramFiles", ""), os.environ.get(
+            "ProgramFiles(x86)", "")
+        _in_pf = any(p and str(APP_DIR).lower().startswith(p.lower())
+                     for p in _pf)
+        DATA_DIR = (Path(os.environ.get("LOCALAPPDATA") or APP_DIR) / "Audarma"
+                    if _in_pf else APP_DIR)
 else:
     APP_DIR = DATA_DIR = Path(__file__).parent
 try:
@@ -873,16 +879,21 @@ def install_addon(target_addons):
 
 def virtual_screen():
     """(x, y, w, h) виртуального экрана (все мониторы)."""
+    if not IS_WIN:
+        return 0, 0, 100000, 100000  # на Mac координаты абсолютные
     gm = ctypes.windll.user32.GetSystemMetrics
     return gm(76), gm(77), gm(78), gm(79)
 
 
 # ---------- захват окна (PrintWindow), а не экрана ----------
 
-user32 = ctypes.windll.user32
-gdi32 = ctypes.windll.gdi32
-user32.WindowFromPoint.argtypes = [wintypes.POINT]
-user32.WindowFromPoint.restype = wintypes.HWND
+if IS_WIN:
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    user32.WindowFromPoint.restype = wintypes.HWND
+else:
+    user32 = gdi32 = None  # на macOS — через wow_translator_mac
 
 
 class BITMAPINFOHEADER(ctypes.Structure):
@@ -1043,6 +1054,63 @@ def capture_client(hwnd):
         if memdc:
             gdi32.DeleteDC(memdc)
         user32.ReleaseDC(hwnd, hdc)
+
+
+# ---------- платформенно-нейтральные обёртки над окном игры ----------
+# hwnd на Windows, kCGWindowNumber на macOS — воркеры работают через них.
+
+def _mac():
+    import wow_translator_mac as m
+    return m
+
+
+def game_window(title_hint=None):
+    return _mac().find_game_window(title_hint) if IS_MAC \
+        else find_game_window(title_hint)
+
+
+def window_is_game(handle):
+    """Валиден ли handle и принадлежит ли окну игры."""
+    if not handle:
+        return False
+    if IS_MAC:
+        return _mac().window_exists(handle)
+    return bool(user32.IsWindow(handle)
+                and window_process_exe(handle).startswith("wow"))
+
+
+def window_is_minimized(handle):
+    return _mac().window_minimized(handle) if IS_MAC \
+        else bool(user32.IsIconic(handle))
+
+
+def window_is_frontmost(handle):
+    """Игра (или сам оверлей) на переднем плане — для булавки."""
+    if IS_MAC:
+        return _mac().game_is_frontmost(handle)
+    fg = user32.GetForegroundWindow()
+    if fg == handle:
+        return True
+    pid = ctypes.c_ulong()
+    user32.GetWindowThreadProcessId(fg, ctypes.byref(pid))
+    return pid.value == os.getpid()
+
+
+def capture_window(handle):
+    return _mac().capture_window(handle) if IS_MAC else capture_client(handle)
+
+
+def window_origin(handle):
+    return _mac().client_origin(handle) if IS_MAC else client_origin(handle)
+
+
+def grab_screen_region(l, t, r, b):
+    """Снимок области экрана (для OCR)."""
+    if IS_MAC:
+        return _mac().screen_grab(l, t, r, b)
+    vx, vy, _, _ = virtual_screen()
+    return ImageGrab.grab(bbox=(l - vx, t - vy, r - vx, b - vy),
+                          all_screens=True)
 
 
 CYRILLIC_RE = re.compile(r"[а-яё]", re.IGNORECASE)
@@ -1350,6 +1418,21 @@ class WindowsOcr:
             lines.append({"text": line.text, "words": words})
         return lines
 
+    def recognize_sync(self, pil_image):
+        if self._loop is None:
+            self._loop = asyncio.new_event_loop()
+        return self._loop.run_until_complete(self.recognize(pil_image))
+
+    _loop = None
+
+
+def make_ocr(lang_tag):
+    """OCR-движок под платформу (Windows.Media.Ocr или Apple Vision)."""
+    if IS_MAC:
+        import wow_translator_mac as mac
+        return mac.MacOcr(lang_tag)
+    return WindowsOcr(lang_tag)
+
 
 class CaptureWorker(threading.Thread):
     """Фоновый цикл: скриншот области -> OCR -> дедупликация -> перевод -> очередь UI."""
@@ -1373,9 +1456,8 @@ class CaptureWorker(threading.Thread):
             self.out.put(("status", text))
 
     def run(self):
-        loop = asyncio.new_event_loop()
         try:
-            ocr = WindowsOcr(self.cfg["ocr_lang"])
+            ocr = make_ocr(self.cfg["ocr_lang"])
         except Exception as e:
             self.out.put(("error", f"OCR не запустился: {e}"))
             return
@@ -1387,7 +1469,7 @@ class CaptureWorker(threading.Thread):
                 continue
             started = time.monotonic()
             try:
-                self._cycle(loop, ocr, region)
+                self._cycle(ocr, region)
             except Exception as e:
                 log.exception("CaptureWorker: ошибка цикла")
                 self.out.put(("status", f"ошибка цикла: {e}"))
@@ -1396,12 +1478,12 @@ class CaptureWorker(threading.Thread):
             delay = max(0.2, self.cfg["poll_interval"] - elapsed)
             self.stop_event.wait(delay)
 
-    def _cycle(self, loop, ocr, region):
+    def _cycle(self, ocr, region):
         color_img = self._grab(region)
         if color_img is None:
             return
         ocr_img, scale = self._preprocess(color_img, ocr.max_dim)
-        lines = loop.run_until_complete(ocr.recognize(ocr_img))
+        lines = ocr.recognize_sync(ocr_img)
 
         fresh = []
         for msg in self._merge_lines(lines):
@@ -1482,8 +1564,7 @@ class CaptureWorker(threading.Thread):
         return None
 
     def _screen_grab(self, l, t, r, b):
-        vx, vy, _, _ = virtual_screen()
-        return ImageGrab.grab(bbox=(l - vx, t - vy, r - vx, b - vy), all_screens=True)
+        return grab_screen_region(l, t, r, b)
 
     def _grab(self, region):
         """Кадр области чата. Если задано окно игры — снимаем его содержимое
@@ -1493,18 +1574,17 @@ class CaptureWorker(threading.Thread):
         if not title:
             return self._screen_grab(l, t, r, b)
 
-        if not (self._hwnd and user32.IsWindow(self._hwnd)
-                and title.lower() in get_window_title(self._hwnd).lower()):
-            self._hwnd = find_window_by_title(title)
+        if not window_is_game(self._hwnd):
+            self._hwnd = game_window(title)
         hwnd = self._hwnd
         if not hwnd:
             self._notify(f"окно «{title}» не найдено — жду")
             return None
-        if user32.IsIconic(hwnd):
+        if window_is_minimized(hwnd):
             self._notify("окно игры свёрнуто — жду")
             return None
 
-        full = capture_client(hwnd)
+        full = capture_window(hwnd)
         if full is not None:
             r2, b2 = min(r, full.width), min(b, full.height)
             if r2 - l < 10 or b2 - t < 10:
@@ -1513,9 +1593,9 @@ class CaptureWorker(threading.Thread):
             self._notify("слежу за окном игры")
             return full.crop((max(l, 0), max(t, 0), r2, b2))
 
-        # PrintWindow не сработал — снимаем с экрана, но только когда игра сверху
-        if user32.GetForegroundWindow() == hwnd:
-            ox, oy = client_origin(hwnd)
+        # захват окна не сработал — снимаем с экрана, но только пока игра сверху
+        if window_is_frontmost(hwnd):
+            ox, oy = window_origin(hwnd)
             self._notify("слежу за окном игры (экранный режим)")
             return self._screen_grab(ox + l, oy + t, ox + r, oy + b)
         self._notify("игра не на переднем плане — жду")
@@ -1744,16 +1824,15 @@ class AddonBridgeWorker(threading.Thread):
             self.stop_event.wait(0.3)
 
     def _cycle(self):
-        if not (self._hwnd and user32.IsWindow(self._hwnd)
-                and window_process_exe(self._hwnd).startswith("wow")):
-            self._hwnd = find_game_window(self.cfg.get("window_title"))
+        if not window_is_game(self._hwnd):
+            self._hwnd = game_window(self.cfg.get("window_title"))
         if not self._hwnd:
-            self._notify("окно игры (wow*.exe) не найдено — жду")
+            self._notify("окно игры не найдено — жду")
             return
-        if user32.IsIconic(self._hwnd):
+        if window_is_minimized(self._hwnd):
             self._notify("окно игры свёрнуто — жду")
             return
-        img = capture_client(self._hwnd)
+        img = capture_window(self._hwnd)
         if img is None:
             self._notify("не удалось снять окно игры")
             return

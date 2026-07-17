@@ -345,9 +345,34 @@ class Overlay(QWidget):
         self._base_opacity = 1.0
         self.idle_timer = QTimer(self, singleShot=True, interval=60000,
                                  timeout=self._idle_hide)
+        if core.IS_MAC:
+            QTimer.singleShot(600, self._check_mac_permissions)
         if not self.cfg.get("wizard_done", False):
             QTimer.singleShot(400, self.open_wizard)
         QTimer.singleShot(2500, self._check_update_async)
+
+    def _check_mac_permissions(self):
+        """Запрос разрешений macOS: захват экрана и доступ для хоткея."""
+        import wow_translator_mac as mac
+        from PySide6.QtWidgets import QMessageBox
+        if not mac.has_screen_recording():
+            mac.request_screen_recording()
+            box = QMessageBox(self)
+            box.setWindowTitle("Разрешение: запись экрана")
+            box.setText(
+                "Audarma нужно разрешение «Запись экрана», чтобы читать чат "
+                "из окна игры.\n\nSystem Settings → Privacy & Security → "
+                "Screen Recording → включи Audarma, затем перезапусти "
+                "приложение.")
+            box.setStyleSheet(self.styleSheet() + "QMessageBox{background:#141419}")
+            b = box.addButton("Открыть настройки", QMessageBox.AcceptRole)
+            box.addButton("Позже", QMessageBox.RejectRole)
+            box.exec()
+            if box.clickedButton() is b:
+                mac.open_privacy_settings("ScreenCapture")
+        if (self.cfg.get("clipboard_hotkey", True)
+                and not mac.has_accessibility()):
+            mac.request_accessibility()  # покажет системный запрос
 
     def open_wizard(self):
         from wow_translator_qt_wizard import Wizard
@@ -411,11 +436,26 @@ class Overlay(QWidget):
 
     def _register_hotkey(self):
         """Ctrl+Alt+T глобально: перевести буфер обмена и положить обратно."""
+        on = self.cfg.get("clipboard_hotkey", True)
+        if core.IS_MAC:
+            hk = getattr(self, "_mac_hotkey", None)
+            if hk:
+                hk.unregister()
+                self._mac_hotkey = None
+            if on:
+                import wow_translator_mac as mac
+                # колбэк из чужого потока -> в GUI через очередь
+                self._mac_hotkey = mac.MacHotkey(
+                    lambda: self.q.put(("hotkey", None)))
+                ok = self._mac_hotkey.register()
+                core.log.info("Mac хоткей Ctrl+Alt+T: %s",
+                              "ок" if ok else "нужен доступ Accessibility")
+            return
         import ctypes
         try:
             hwnd = int(self.winId())
             core.user32.UnregisterHotKey(hwnd, self._hotkey_id)
-            if self.cfg.get("clipboard_hotkey", True):
+            if on:
                 MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x1, 0x2, 0x4000
                 ok = core.user32.RegisterHotKey(
                     hwnd, self._hotkey_id,
@@ -426,7 +466,8 @@ class Overlay(QWidget):
             core.log.warning("хоткей не зарегистрирован: %s", e)
 
     def nativeEvent(self, eventType, message):
-        import ctypes
+        if not core.IS_WIN:
+            return False, 0
         from ctypes import wintypes
         if eventType == "windows_generic_MSG":
             msg = wintypes.MSG.from_address(int(message))
@@ -1192,6 +1233,8 @@ class Overlay(QWidget):
                         f"в буфере: {target['cmd']} … — в игре хоткей "
                         "Audarma и Ctrl+V" if target else
                         "скопировано — в игре хоткей Audarma и Ctrl+V")
+                elif kind == "hotkey":
+                    self._translate_clipboard()
                 elif kind == "update":
                     self._show_update(item[1])
                 elif kind == "clip_done":
@@ -1281,16 +1324,23 @@ class Overlay(QWidget):
             self.show()
             if region:
                 l, t, r, b = region
-                hwnd, title = core.top_window_at((l + r) // 2, (t + b) // 2)
-                if hwnd:
-                    import ctypes
-                    pid = ctypes.c_ulong()
-                    core.user32.GetWindowThreadProcessId(
-                        hwnd, ctypes.byref(pid))
-                    if pid.value == os.getpid():
-                        hwnd, title = None, ""  # не привязываемся к самим себе
+                hwnd = title = None
+                if core.IS_WIN:
+                    hwnd, title = core.top_window_at((l + r) // 2, (t + b) // 2)
+                    if hwnd:
+                        import ctypes
+                        pid = ctypes.c_ulong()
+                        core.user32.GetWindowThreadProcessId(
+                            hwnd, ctypes.byref(pid))
+                        if pid.value == os.getpid():
+                            hwnd, title = None, ""  # не привязываемся к себе
+                else:
+                    # на Mac привязываем область к окну игры (если оно есть)
+                    g = core.game_window(self.cfg.get("window_title"))
+                    if g:
+                        hwnd, title = g, "World of Warcraft"
                 if hwnd and title:
-                    ox, oy = core.client_origin(hwnd)
+                    ox, oy = core.window_origin(hwnd)
                     self.cfg["window_title"] = title
                     self.cfg["region"] = [l - ox, t - oy, r - ox, b - oy]
                     self.set_status(f"окно: «{title}», область {r - l}×{b - t}")
@@ -1394,21 +1444,14 @@ class Overlay(QWidget):
                 self.show()
             return
         hw = self._pin_hwnd
-        # кэш перепроверяем: hwnd мог достаться чужому окну
-        if not (hw and core.user32.IsWindow(hw)
-                and core.window_process_exe(hw).startswith("wow")):
-            hw = core.find_game_window(self.cfg.get("window_title"))
+        # кэш перепроверяем: handle мог достаться чужому окну
+        if not core.window_is_game(hw):
+            hw = core.game_window(self.cfg.get("window_title"))
             self._pin_hwnd = hw
         show = True
         if hw:
-            if core.user32.IsIconic(hw):
-                show = False
-            else:
-                fg = core.user32.GetForegroundWindow()
-                import ctypes
-                pid = ctypes.c_ulong()
-                core.user32.GetWindowThreadProcessId(fg, ctypes.byref(pid))
-                show = fg == hw or pid.value == os.getpid()
+            show = (not core.window_is_minimized(hw)
+                    and core.window_is_frontmost(hw))
         if show and self._pin_hidden:
             self._pin_hidden = False
             self.show()
@@ -1510,7 +1553,12 @@ class Overlay(QWidget):
 
     def _unregister_hotkey(self):
         try:
-            core.user32.UnregisterHotKey(int(self.winId()), self._hotkey_id)
+            if core.IS_MAC:
+                hk = getattr(self, "_mac_hotkey", None)
+                if hk:
+                    hk.unregister()
+            else:
+                core.user32.UnregisterHotKey(int(self.winId()), self._hotkey_id)
         except Exception:
             pass
 

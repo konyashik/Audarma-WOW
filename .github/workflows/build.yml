@@ -1,0 +1,87 @@
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --clean --noconsole --onefile
+          --name Audarma --icon app_icon.ico
+          --hidden-import winrt.windows.media.ocr
+          --hidden-import winrt.windows.graphics.imaging
+          --hidden-import winrt.windows.storage.streams
+          --hidden-import winrt.windows.globalization
+          --hidden-import winrt.windows.foundation
+          --hidden-import winrt.windows.foundation.collections
+          --hidden-import wow_translator_qt_wizard
+          wow_translator_qt.py
+      - name: Portable zip
+        run: |
+          mkdir dist/Audarma
+          copy Audarma\*.lua dist\Audarma\
+          copy Audarma\*.toc dist\Audarma\
+          copy Audarma\Bindings.xml dist\Audarma\
+          copy dist\README.txt dist\README.txt 2>NUL || echo skip
+          powershell Compress-Archive -Force -Path dist/Audarma.exe,dist/Audarma -DestinationPath Audarma-portable-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/Audarma.exe
+            Audarma-portable-windows.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build .app
+        run: >
+          pyinstaller --noconfirm --clean --windowed
+          --name Audarma --icon app_icon.ico
+          --hidden-import wow_translator_qt_wizard
+          --add-data "Audarma:Audarma"
+          wow_translator_qt.py
+      - name: DMG
+        run: |
+          brew install create-dmg || true
+          create-dmg --volname Audarma --app-drop-link 420 180 \
+            Audarma-macos.dmg "dist/Audarma.app" || \
+            (cd dist && zip -r ../Audarma-macos.zip Audarma.app)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            Audarma-macos.dmg
+            Audarma-macos.zip
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            windows/dist/Audarma.exe
+            windows/Audarma-portable-windows.zip
+            macos/Audarma-macos.dmg
+            macos/Audarma-macos.zip

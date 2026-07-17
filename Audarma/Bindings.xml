@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="AUDARMA_SEND" header="AUDARMA">
+        Audarma_OpenSend()
+    </Binding>
+</Bindings>

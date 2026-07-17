@@ -63,7 +63,7 @@ class SettingsDialog(Dark):
         header(box, "ИСТОЧНИК ЧАТА")
         self.src_group = QButtonGroup(self)
         for val, label in (
-            ("addon", "ADDON — аддон ChatBridge (точно и мгновенно)"),
+            ("addon", "ADDON — аддон Audarma (точно и мгновенно)"),
             ("ocr", "OCR — распознавание области экрана"),
             ("log", "CHAT — лог WoWChatLog.txt (может запаздывать)"),
         ):

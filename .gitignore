@@ -13,3 +13,7 @@ stderr.log
 
 # распакованная копия дистрибутива
 WowTranslator/
+
+translator.log
+translator.log.*
+Audarma.zip

@@ -764,11 +764,11 @@ def translate_for_tabs(cfg, meta, body, notify):
 
 
 def addon_source_dir():
-    """Папка с файлами аддона ChatBridge (рядом с exe или в проекте)."""
+    """Папка с файлами аддона Audarma (рядом с exe или в проекте)."""
     from pathlib import Path
     for base in (APP_DIR, Path.cwd(), Path(__file__).parent):
-        d = base / "ChatBridge"
-        if (d / "ChatBridge.lua").exists():
+        d = base / "Audarma"
+        if (d / "Audarma.lua").exists():
             return d
     return None
 
@@ -800,15 +800,15 @@ def find_addon_targets(root):
 
 
 def install_addon(target_addons):
-    """Скопировать ChatBridge в папку AddOns. Возвращает путь назначения."""
+    """Скопировать Audarma в папку AddOns. Возвращает путь назначения."""
     import shutil
     from pathlib import Path
     src = addon_source_dir()
     if not src:
-        raise RuntimeError("файлы аддона ChatBridge не найдены рядом с программой")
-    dst = Path(target_addons) / "ChatBridge"
+        raise RuntimeError("файлы аддона Audarma не найдены рядом с программой")
+    dst = Path(target_addons) / "Audarma"
     dst.mkdir(parents=True, exist_ok=True)
-    for name in ("ChatBridge.lua", "ChatBridge.toc", "Bindings.xml"):
+    for name in ("Audarma.lua", "Audarma.toc", "Bindings.xml"):
         if (src / name).exists():
             shutil.copy(src / name, dst / name)
     return dst
@@ -1626,7 +1626,7 @@ class LogTailWorker(threading.Thread):
         self.out.put(("pair", ts + rest, segments, meta))
 
 
-# ---------- пиксельный мост (аддон ChatBridge) ----------
+# ---------- пиксельный мост (аддон Audarma) ----------
 
 BRIDGE_MAGIC1 = (255, 0, 255)
 BRIDGE_MAGIC2 = (0, 255, 0)
@@ -1651,7 +1651,7 @@ def _nib(v):
 
 
 class AddonBridgeWorker(threading.Thread):
-    """Считывает сообщения из пиксельной сетки аддона ChatBridge: точный
+    """Считывает сообщения из пиксельной сетки аддона Audarma: точный
     текст в реальном времени, с классовым цветом ников. Полоску находит
     в любом месте окна (или по подсказке /cbpos из аддона)."""
 
@@ -1716,7 +1716,7 @@ class AddonBridgeWorker(threading.Thread):
                 log.info("bridge: скан кадра %sx%s, кандидатов: %s",
                          img.width, img.height, len(candidates))
                 if not candidates:
-                    self._notify("мост не найден — в игре включён аддон ChatBridge?")
+                    self._notify("мост не найден — в игре включён аддон Audarma?")
                     return
                 self._anchor = candidates.pop(0)
         while True:
@@ -1978,7 +1978,7 @@ class OverlayApp:
         self.q = queue.Queue()
 
         self.root = tk.Tk()
-        self.root.title("WoW Translator")
+        self.root.title("Audarma")
         self.root.geometry("420x520+40+40")
         self.root.configure(bg=self.BG)
         self.root.attributes("-topmost", True)
@@ -2232,7 +2232,7 @@ class OverlayApp:
                 src_var.set(self.cfg.get("source", "ocr"))
 
         for val, label in (
-            ("addon", "ADDON — аддон ChatBridge (точно и мгновенно)"),
+            ("addon", "ADDON — аддон Audarma (точно и мгновенно)"),
             ("ocr", "OCR — распознавание области экрана"),
             ("log", "CHAT — лог WoWChatLog.txt (может запаздывать)"),
         ):

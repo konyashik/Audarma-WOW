@@ -123,7 +123,7 @@ class Wizard(QDialog):
             "Как переводчик получает сообщения из игры:"))
         self.src_group = QButtonGroup(self)
         opts = [
-            ("addon", "Аддон ChatBridge — точно и мгновенно  ★ рекомендуется"),
+            ("addon", "Аддон Audarma — точно и мгновенно  ★ рекомендуется"),
             ("ocr", "OCR — распознавание области экрана (без аддона)"),
             ("log", "Чат-лог WoWChatLog.txt (в игре /chatlog, может запаздывать)"),
         ]

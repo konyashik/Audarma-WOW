@@ -1,5 +1,0 @@
-<Bindings>
-    <Binding name="CHATBRIDGE_SEND" header="CHATBRIDGE">
-        ChatBridge_OpenSend()
-    </Binding>
-</Bindings>

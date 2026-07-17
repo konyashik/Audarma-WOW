@@ -284,7 +284,7 @@ class Overlay(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setWindowTitle("WoW Translator")
+        self.setWindowTitle("Audarma")
         self.cfg = core.load_config()
         core.setup_logging(bool(self.cfg.get("debug")))
         import sys as _sys
@@ -508,7 +508,7 @@ class Overlay(QWidget):
         icon = QIcon(pil_pixmap(core.draw_rt_icon(8, 32)))  # череп
         self.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, self)
-        self.tray.setToolTip("WoW Translator")
+        self.tray.setToolTip("Audarma")
         menu = QMenu()
         menu.setStyleSheet(APP_QSS + "QMenu{background:#1d1d24;}"
                            "QMenu::item:selected{background:#33333d;}")
@@ -1160,8 +1160,8 @@ class Overlay(QWidget):
                         view.append_html(self.entry_html(entry, tcfg))
                     self.set_status(
                         f"в буфере: {target['cmd']} … — в игре хоткей "
-                        "ChatBridge и Ctrl+V" if target else
-                        "скопировано — в игре хоткей ChatBridge и Ctrl+V")
+                        "Audarma и Ctrl+V" if target else
+                        "скопировано — в игре хоткей Audarma и Ctrl+V")
                 elif kind == "clip_done":
                     res, target = item[1], item[2]
                     QGuiApplication.clipboard().setText(res)
@@ -1491,7 +1491,7 @@ class Overlay(QWidget):
                 self._tray_hint_shown = True
                 from PySide6.QtWidgets import QSystemTrayIcon
                 self.tray.showMessage(
-                    "WoW Translator",
+                    "Audarma",
                     "Свернулся в трей: клик по иконке — открыть, "
                     "правый клик — меню и выход",
                     QSystemTrayIcon.MessageIcon.Information, 3500)

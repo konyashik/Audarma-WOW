@@ -1,14 +1,14 @@
--- ChatBridge: кодирует сообщения чата в сетку цветных пикселей, которую
+-- Audarma: кодирует сообщения чата в сетку цветных пикселей, которую
 -- читает внешний переводчик (wow_translator). Без OCR и файлов.
 --
 -- Команды:
---   /chatbridge            — показать/спрятать полоску
---   /chatbridge unlock     — разблокировать (таскается мышью), lock — зафиксировать
---   /chatbridge size C R   — размер в ячейках (колонки, ряды), напр. 220 3
---   /chatbridge cell N     — размер ячейки в пикселях (3..12)
---   /chatbridge wide|line|vert — пресеты: 110x6, 220x3, 6x110
---   /chatbridge pos        — напечатать команду позиции для переводчика
---   /chatbridge reset      — сбросить всё по умолчанию
+--   /audarma            — показать/спрятать полоску
+--   /audarma unlock     — разблокировать (таскается мышью), lock — зафиксировать
+--   /audarma size C R   — размер в ячейках (колонки, ряды), напр. 220 3
+--   /audarma cell N     — размер ячейки в пикселях (3..12)
+--   /audarma wide|line|vert — пресеты: 110x6, 220x3, 6x110
+--   /audarma pos        — напечатать команду позиции для переводчика
+--   /audarma reset      — сбросить всё по умолчанию
 --
 -- Протокол (v1): ячейка 1 — маджента, 2 — зелёный (маркеры);
 --   ячейка 3: (cols_hi, cols_lo, rows_hi), ячейка 4: (rows_lo, версия, 0);
@@ -19,7 +19,7 @@
 local DEFAULTS = { cols = 110, rows = 6, cell = 5, hidden = false,
                    locked = true, minimapPos = 220 }
 
-local f = CreateFrame("Frame", "ChatBridgeFrame", UIParent)
+local f = CreateFrame("Frame", "AudarmaFrame", UIParent)
 f:SetFrameStrata("TOOLTIP")
 f:SetFrameLevel(9999)
 f:SetMovable(true)
@@ -100,7 +100,7 @@ local function posCommand()
 end
 
 local function announce()
-    print("|cff69ccf0ChatBridge|r: " .. posCommand()
+    print("|cff69ccf0Audarma|r: " .. posCommand()
         .. " |cff888888— вставь в переводчик, если мост не нашёлся сам|r")
 end
 
@@ -183,8 +183,8 @@ f:RegisterEvent("DISPLAY_SIZE_CHANGED")
 
 f:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGIN" then
-        ChatBridgeDB = ChatBridgeDB or {}
-        DB = ChatBridgeDB
+        AudarmaDB = AudarmaDB or {}
+        DB = AudarmaDB
         for k, v in pairs(DEFAULTS) do
             if DB[k] == nil then DB[k] = v end
         end
@@ -193,8 +193,8 @@ f:SetScript("OnEvent", function(_, event, ...)
         build()
         f:EnableMouse(not DB.locked)
         if DB.hidden then f:Hide() end
-        print("|cff69ccf0ChatBridge|r: мост активен ("
-            .. COLS .. "x" .. ROWS .. "). /chatbridge — команды")
+        print("|cff69ccf0Audarma|r: мост активен ("
+            .. COLS .. "x" .. ROWS .. "). /audarma — команды")
         return
     end
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
@@ -265,26 +265,26 @@ local function setSize(cols, rows)
     announce()
 end
 
-SLASH_CHATBRIDGE1 = "/chatbridge"
-SlashCmdList.CHATBRIDGE = function(msg)
+SLASH_AUDARMA1 = "/audarma"
+SlashCmdList.AUDARMA = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", "")
     local cmd, a, b = msg:match("^(%S*)%s*(%S*)%s*(%S*)")
     if cmd == "" then
         f:SetShown(not f:IsShown())
         DB.hidden = not f:IsShown()
-        print("|cff69ccf0ChatBridge|r: " .. (f:IsShown() and "включён" or "выключен"))
+        print("|cff69ccf0Audarma|r: " .. (f:IsShown() and "включён" or "выключен"))
     elseif cmd == "unlock" then
         DB.locked = false
         f:EnableMouse(true)
         unlockGlow:Show()
-        print("|cff69ccf0ChatBridge|r: тащи полоску мышью; /chatbridge lock — зафиксировать")
+        print("|cff69ccf0Audarma|r: тащи полоску мышью; /audarma lock — зафиксировать")
     elseif cmd == "lock" then
         DB.locked = true
         f:EnableMouse(false)
         unlockGlow:Hide()
         announce()
     elseif cmd == "config" then
-        ChatBridgeConfig:SetShown(not ChatBridgeConfig:IsShown())
+        AudarmaConfig:SetShown(not AudarmaConfig:IsShown())
     elseif cmd == "size" and tonumber(a) and tonumber(b) then
         setSize(tonumber(a), tonumber(b))
     elseif cmd == "cell" and tonumber(a) then
@@ -310,7 +310,7 @@ SlashCmdList.CHATBRIDGE = function(msg)
     elseif cmd == "pos" then
         announce()
     else
-        print("|cff69ccf0ChatBridge|r: /chatbridge [unlock|lock|size C R|cell N|wide|line|vert|pos|reset]")
+        print("|cff69ccf0Audarma|r: /audarma [unlock|lock|size C R|cell N|wide|line|vert|pos|reset]")
     end
 end
 
@@ -340,7 +340,7 @@ local function clampArea(changed)
 end
 
 -- кнопка на миникарте
-local mmb = CreateFrame("Button", "ChatBridgeMinimapButton", Minimap)
+local mmb = CreateFrame("Button", "AudarmaMinimapButton", Minimap)
 mmb:SetSize(26, 26)
 mmb:SetFrameStrata("MEDIUM")
 mmb:SetFrameLevel(8)
@@ -397,7 +397,7 @@ mmb:SetScript("OnDragStop", function(self)
 end)
 mmb:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("ChatBridge")
+    GameTooltip:AddLine("Audarma")
     GameTooltip:AddLine("ЛКМ — настройки, ПКМ — вкл/выкл полоску", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end)
@@ -414,7 +414,7 @@ mmb:SetScript("OnClick", function(_, button)
 end)
 
 -- окно настроек
-cfgFrame = CreateFrame("Frame", "ChatBridgeConfig", UIParent, "BackdropTemplate")
+cfgFrame = CreateFrame("Frame", "AudarmaConfig", UIParent, "BackdropTemplate")
 cfgFrame:SetSize(300, 320)
 cfgFrame:SetPoint("CENTER")
 cfgFrame:SetFrameStrata("DIALOG")
@@ -431,19 +431,19 @@ cfgFrame:RegisterForDrag("LeftButton")
 cfgFrame:SetScript("OnDragStart", cfgFrame.StartMoving)
 cfgFrame:SetScript("OnDragStop", cfgFrame.StopMovingOrSizing)
 cfgFrame:Hide()
-tinsert(UISpecialFrames, "ChatBridgeConfig") -- закрытие по Esc
+tinsert(UISpecialFrames, "AudarmaConfig") -- закрытие по Esc
 
 local title = cfgFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 title:SetPoint("TOP", 0, -12)
-title:SetText("ChatBridge")
+title:SetText("Audarma")
 
 local closeBtn = CreateFrame("Button", nil, cfgFrame, "UIPanelCloseButton")
 closeBtn:SetPoint("TOPRIGHT", 2, 2)
 
-local unlockCB = CreateFrame("CheckButton", "ChatBridgeUnlockCB", cfgFrame,
+local unlockCB = CreateFrame("CheckButton", "AudarmaUnlockCB", cfgFrame,
     "UICheckButtonTemplate")
 unlockCB:SetPoint("TOPLEFT", 14, -36)
-_G["ChatBridgeUnlockCBText"]:SetText("Двигать полоску (тащи её мышью)")
+_G["AudarmaUnlockCBText"]:SetText("Двигать полоску (тащи её мышью)")
 unlockCB:SetScript("OnClick", function(self)
     DB.locked = not self:GetChecked()
     f:EnableMouse(not DB.locked)
@@ -479,7 +479,7 @@ local function makeSlider(name, label, y, minv, maxv, step, getf, setf)
     return s
 end
 
-colsSlider = makeSlider("ChatBridgeColsSlider", "Столбцы", -96, 4, 240, 2,
+colsSlider = makeSlider("AudarmaColsSlider", "Столбцы", -96, 4, 240, 2,
     function() return DB.cols end,
     function(v)
         DB.cols = v
@@ -488,7 +488,7 @@ colsSlider = makeSlider("ChatBridgeColsSlider", "Столбцы", -96, 4, 240, 2
         requestBuild()
     end)
 
-rowsSlider = makeSlider("ChatBridgeRowsSlider", "Строки", -146, 2, 120, 1,
+rowsSlider = makeSlider("AudarmaRowsSlider", "Строки", -146, 2, 120, 1,
     function() return DB.rows end,
     function(v)
         DB.rows = v
@@ -497,7 +497,7 @@ rowsSlider = makeSlider("ChatBridgeRowsSlider", "Строки", -146, 2, 120, 1,
         requestBuild()
     end)
 
-cellSlider = makeSlider("ChatBridgeCellSlider", "Размер точки", -196, 3, 10, 1,
+cellSlider = makeSlider("AudarmaCellSlider", "Размер точки", -196, 3, 10, 1,
     function() return DB.cell end,
     function(v)
         DB.cell = v
@@ -521,7 +521,7 @@ presetBtn("Тонкая", 106, 220, 3)
 presetBtn("Вертикаль", 198, 6, 110)
 
 -- окно «скопируй команду»: EditBox с выделенным текстом, Ctrl+C — и готово
-local copyFrame = CreateFrame("Frame", "ChatBridgeCopy", UIParent, "BackdropTemplate")
+local copyFrame = CreateFrame("Frame", "AudarmaCopy", UIParent, "BackdropTemplate")
 copyFrame:SetSize(430, 92)
 copyFrame:SetPoint("CENTER", 0, 120)
 copyFrame:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -533,13 +533,13 @@ copyFrame:SetBackdrop({
 copyFrame:SetBackdropColor(0.07, 0.07, 0.1, 0.97)
 copyFrame:SetBackdropBorderColor(0.3, 0.35, 0.5, 1)
 copyFrame:Hide()
-tinsert(UISpecialFrames, "ChatBridgeCopy")
+tinsert(UISpecialFrames, "AudarmaCopy")
 
 local copyTitle = copyFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 copyTitle:SetPoint("TOP", 0, -12)
 copyTitle:SetText("Ctrl+C — скопировать, потом вставь в переводчик")
 
-local copyBox = CreateFrame("EditBox", "ChatBridgeCopyBox", copyFrame,
+local copyBox = CreateFrame("EditBox", "AudarmaCopyBox", copyFrame,
     "InputBoxTemplate")
 copyBox:SetSize(390, 24)
 copyBox:SetPoint("TOP", 4, -38)
@@ -587,11 +587,11 @@ initFrame:SetScript("OnEvent", function()
 end)
 
 -- ---------- отправка из аддона: хоткей -> Ctrl+V -> ушло ----------
--- Поле открывается хоткеем (Назначение клавиш -> ChatBridge) или /cbsend.
+-- Поле открывается хоткеем (Назначение клавиш -> Audarma) или /cbsend.
 -- Вставка из буфера отправляется сразу, без Enter. Каждое сообщение --
 -- физические нажатия игрока, никакой автоматизации.
 
-local send = CreateFrame("EditBox", "ChatBridgeSendBox", UIParent,
+local send = CreateFrame("EditBox", "AudarmaSendBox", UIParent,
     "InputBoxTemplate")
 send:SetSize(440, 28)
 send:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 220)
@@ -642,7 +642,7 @@ local function parseAndSend(text)
         SendChatMessage(rest, ctype)
         return
     end
-    print("|cff69ccf0ChatBridge|r: не понял команду " .. cmd
+    print("|cff69ccf0Audarma|r: не понял команду " .. cmd
         .. " — отправь вручную")
 end
 
@@ -671,12 +671,12 @@ send:SetScript("OnEscapePressed", function(self)
     self:Hide()
 end)
 
-function ChatBridge_OpenSend()
+function Audarma_OpenSend()
     send:SetShown(not send:IsShown())
 end
 
-BINDING_HEADER_CHATBRIDGE = "ChatBridge"
-BINDING_NAME_CHATBRIDGE_SEND = "Вставить перевод и отправить"
+BINDING_HEADER_AUDARMA = "Audarma"
+BINDING_NAME_AUDARMA_SEND = "Вставить перевод и отправить"
 
 SLASH_CBSEND1 = "/cbsend"
-SlashCmdList.CBSEND = ChatBridge_OpenSend
+SlashCmdList.CBSEND = Audarma_OpenSend

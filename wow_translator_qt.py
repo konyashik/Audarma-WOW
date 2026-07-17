@@ -896,7 +896,8 @@ class Overlay(QWidget):
         # подсветка выбранного рисуется в MessageView.paintEvent (скруглённая
         # с отступами) — тут только небольшой отступ между сообщениями
         parts = [f'<div style="font-size:{base}pt;line-height:150%;'
-                 f"font-family:'{family}';margin-bottom:8px;{tstyle}\">"]
+                 f"font-family:'{family}';margin-bottom:8px;"
+                 f"margin-left:3px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body

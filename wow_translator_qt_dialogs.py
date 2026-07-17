@@ -654,11 +654,22 @@ class MuteDialog(Dark):
         box.addLayout(self.mute_box)
         for rule in self.cfg["mutes"]:
             self._add_mute_row(rule)
+        def add_rule():
+            self._add_mute_row({"words": [], "on": True}, new=True)
+            self._enable_filter()  # добавил правило — фильтр сразу активен
+
         maddb = QPushButton("＋ правило")
-        maddb.clicked.connect(
-            lambda: self._add_mute_row({"words": [], "on": True}, new=True))
+        maddb.clicked.connect(add_rule)
         box.addWidget(maddb, 0, Qt.AlignLeft)
         box.addStretch(1)
+
+    def _enable_filter(self):
+        if not self.cfg.get("mutes_enabled", True):
+            self.cfg["mutes_enabled"] = True
+            core.save_config(self.cfg)
+            self.enabled.setChecked(True)
+            self.owner.mute_btn.setChecked(True)
+            self.owner.rerender(keep_scroll=True)
 
         done = QPushButton("Готово")
         done.clicked.connect(self.accept)
@@ -688,6 +699,8 @@ class MuteDialog(Dark):
             rule["words"] = [w.strip() for w in edit.text().split(",")
                              if w.strip()]
             core.save_config(self.cfg)
+            if rule["words"]:
+                self._enable_filter()  # ввёл слова — включаем фильтр
             self.owner.rerender(keep_scroll=True)
 
         edit.editingFinished.connect(save_words)

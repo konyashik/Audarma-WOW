@@ -963,9 +963,11 @@ class Overlay(QWidget):
                           if e.get("uid") == uid), None)
             if not entry:
                 return
-            # читаю сообщение — лента не должна убегать вниз
+            # читаю сообщение — лента не должна убегать вниз, а само
+            # сообщение остаётся на виду после смены высоты
             if self.autoscroll:
                 self._set_autoscroll(False)
+            self._focus_uid = uid
             meta = entry.get("meta") or {}
             body = meta.get("body")
             if not body:
@@ -1002,6 +1004,11 @@ class Overlay(QWidget):
     def _entry_visible(self, entry):
         if entry["kind"] != "pair":
             return True
+        # мут-фильтр по оригиналу (скрывает и уже показанные сообщения)
+        meta = entry.get("meta") or {}
+        if core.mute_match(self.cfg,
+                           entry.get("orig", "") + " " + meta.get("body", "")):
+            return False
         text = entry["plain"]
         if self.search_visible:
             term = self.search_edit.text().strip().lower()
@@ -1042,6 +1049,25 @@ class Overlay(QWidget):
         if self.search_visible:
             term = self.search_edit.text().strip()
             self.search_count.setText(str(visible) if term else "")
+        # держим кликнутое сообщение на виду (после перевода высота изменилась)
+        if getattr(self, "_focus_uid", None) is not None:
+            uid, self._focus_uid = self._focus_uid, None
+            self._scroll_to_uid(uid)
+
+    def _scroll_to_uid(self, uid):
+        view = self.stack.currentWidget()
+        if not view:
+            return
+        doc = view.document()
+        block = doc.firstBlock()
+        target = f"m:{uid}"
+        while block.isValid():
+            if MessageView._block_uid(block) == target:
+                rect = doc.documentLayout().blockBoundingRect(block)
+                sb = view.verticalScrollBar()
+                sb.setValue(max(0, int(rect.top()) - 8))
+                return
+            block = block.next()
 
     # ---------- очередь ----------
 
@@ -1267,6 +1293,7 @@ class Overlay(QWidget):
         self.cfg["mutes_enabled"] = not self.cfg.get("mutes_enabled", True)
         core.save_config(self.cfg)
         self.mute_btn.setChecked(bool(self.cfg["mutes_enabled"]))
+        self.rerender(keep_scroll=True)
         n = sum(1 for r in self.cfg.get("mutes", []) if r.get("on", True))
         self.set_status(
             f"фильтр включён ({n} правил)" if self.cfg["mutes_enabled"]

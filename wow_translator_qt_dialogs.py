@@ -638,6 +638,7 @@ class MuteDialog(Dark):
             self.cfg["mutes_enabled"] = bool(v)
             core.save_config(self.cfg)
             self.owner.mute_btn.setChecked(bool(v))
+            self.owner.rerender(keep_scroll=True)
 
         self.enabled.toggled.connect(toggle_enabled)
         box.addWidget(self.enabled)
@@ -675,6 +676,7 @@ class MuteDialog(Dark):
         def save_on(v):
             rule["on"] = bool(v)
             core.save_config(self.cfg)
+            self.owner.rerender(keep_scroll=True)
 
         on.toggled.connect(save_on)
         row.addWidget(on)
@@ -686,6 +688,7 @@ class MuteDialog(Dark):
             rule["words"] = [w.strip() for w in edit.text().split(",")
                              if w.strip()]
             core.save_config(self.cfg)
+            self.owner.rerender(keep_scroll=True)
 
         edit.editingFinished.connect(save_words)
         row.addWidget(edit, 1)
@@ -697,6 +700,7 @@ class MuteDialog(Dark):
             if rule in self.cfg["mutes"]:
                 self.cfg["mutes"].remove(rule)
                 core.save_config(self.cfg)
+                self.owner.rerender(keep_scroll=True)
             for i in reversed(range(row.count())):
                 w = row.itemAt(i).widget()
                 if w:

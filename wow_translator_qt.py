@@ -268,6 +268,8 @@ class Overlay(QWidget):
         self.user_paused = False
         self.autoscroll = True
         self._scroll_guard = False
+        self._focus_uid = None
+        self._scroll_uid = None
         self.search_visible = False
         self._drag_pos = None
         self._pin_hidden = False
@@ -861,9 +863,12 @@ class Overlay(QWidget):
 
         family = self.cfg.get("font_family", "Segoe UI")
         tstyle = self._type_style(mtype)
+        # подсветка выбранного (кликнутого) сообщения — чтобы не потерять
+        focused = "background-color:#2b3350;" \
+            if uid == getattr(self, "_focus_uid", None) else ""
         # line-height раздувает высоту строки -> крупнее клик-таргет
         parts = [f'<div style="font-size:{base}pt;line-height:150%;'
-                 f"font-family:'{family}';margin-bottom:4px;{tstyle}\">"]
+                 f"font-family:'{family}';margin-bottom:4px;{focused}{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body
@@ -963,22 +968,25 @@ class Overlay(QWidget):
                           if e.get("uid") == uid), None)
             if not entry:
                 return
-            # читаю сообщение — лента не должна убегать вниз, а само
-            # сообщение остаётся на виду после смены высоты
+            # СРАЗУ на клике (до перевода): стоп прокрутки, подсветка, фокус
             if self.autoscroll:
                 self._set_autoscroll(False)
             self._focus_uid = uid
+            self._scroll_uid = uid
             meta = entry.get("meta") or {}
             body = meta.get("body")
-            if not body:
-                return
             trans = meta.setdefault("translations", {})
             tcfg = self.cfg["tabs"][self.active_tab] \
                 if self.active_tab < len(self.cfg["tabs"]) else {}
             prov = core.effective_provider(self.cfg, tcfg.get("translator"))
-            if (prov not in trans and not entry.get("show_source")
-                    and not core.mostly_cyrillic(body)):
-                # перевода ещё нет — переводим этот один по клику
+            need = (body and prov not in trans
+                    and not entry.get("show_source")
+                    and not core.mostly_cyrillic(body))
+            if not need:
+                if body:
+                    entry["show_source"] = not entry.get("show_source")
+            self.rerender(keep_scroll=True)  # мгновенно: подсветка + фиксация
+            if need:
                 self.set_status("перевожу…")
 
                 def work():
@@ -992,14 +1000,12 @@ class Overlay(QWidget):
                             meta.setdefault("translated_by", {})[prov] = prov
                             entry["plain"] = (entry.get("plain", "")
                                               + " " + res.lower())
+                            self._scroll_uid = uid
                             self.q.put(("rerender", "переведено"))
                     except Exception as e:
                         self.q.put(("status", f"перевод недоступен: {e}"))
 
                 threading.Thread(target=work, daemon=True).start()
-                return
-            entry["show_source"] = not entry.get("show_source")
-            self.rerender(keep_scroll=True)
 
     def _entry_visible(self, entry):
         if entry["kind"] != "pair":
@@ -1050,8 +1056,8 @@ class Overlay(QWidget):
             term = self.search_edit.text().strip()
             self.search_count.setText(str(visible) if term else "")
         # держим кликнутое сообщение на виду (после перевода высота изменилась)
-        if getattr(self, "_focus_uid", None) is not None:
-            uid, self._focus_uid = self._focus_uid, None
+        if getattr(self, "_scroll_uid", None) is not None:
+            uid, self._scroll_uid = self._scroll_uid, None
             self._scroll_to_uid(uid)
 
     def _scroll_to_uid(self, uid):

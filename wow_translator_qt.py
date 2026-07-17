@@ -65,7 +65,7 @@ QSlider::groove:horizontal {{ height: 4px; background: {PANEL}; border-radius: 2
 QSlider::handle:horizontal {{
     width: 12px; margin: -5px 0; border-radius: 6px; background: #8a93c4;
 }}
-QScrollBar:vertical {{ background: transparent; width: 5px; margin: 0; }}
+QScrollBar:vertical {{ background: transparent; width: 5px; margin: 3px 2px 3px 4px; }}
 QScrollBar::handle:vertical {{ background: #3a3a46; border-radius: 2px; min-height: 24px; }}
 QScrollBar::handle:vertical:hover {{ background: #4a4a5a; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
@@ -180,7 +180,7 @@ class MessageView(QTextBrowser):
                     # r даёт габариты ТЕКСТА (left=documentMargin=8, height без
                     # margin). Расширяем наружу: отступ 5px слева/справа,
                     # 4px сверху/снизу (заходит в межстрочный зазор 8px).
-                    rect = QRectF(3, r.top() - off - 4, vw - 6, r.height() + 8)
+                    rect = QRectF(3, r.top() - off - 4, vw - 14, r.height() + 8)
                     p = QPainter(self.viewport())
                     p.setRenderHint(QPainter.Antialiasing)
                     p.setBrush(QColor(0x2b, 0x33, 0x50, 235))
@@ -910,7 +910,7 @@ class Overlay(QWidget):
         # с отступами) — тут только небольшой отступ между сообщениями
         parts = [f'<div style="font-size:{base}pt;line-height:125%;'
                  f"font-family:'{family}';margin-bottom:5px;"
-                 f"margin-left:3px;{tstyle}\">"]
+                 f"margin-left:3px;margin-right:12px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body

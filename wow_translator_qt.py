@@ -445,6 +445,8 @@ class Overlay(QWidget):
             for x in self._chrome_widgets():
                 if not x.isVisible():
                     x.show()
+            for v in self.views:
+                v.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             self._hover_in = None
             return
         inside = (self.isVisible()
@@ -453,6 +455,11 @@ class Overlay(QWidget):
             self._hover_in = inside
             for x in self._chrome_widgets():
                 x.setVisible(inside)
+            # скроллбар виден только при наведении
+            policy = (Qt.ScrollBarAsNeeded if inside
+                      else Qt.ScrollBarAlwaysOff)
+            for v in self.views:
+                v.setVerticalScrollBarPolicy(policy)
         if inside:  # мышь на окне — держим чат живым
             self._note_activity()
 

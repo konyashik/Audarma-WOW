@@ -103,6 +103,7 @@ DEFAULT_CONFIG = {
     "autohide_bar": True,      # прятать верхние кнопки, пока мышь не на окне
     "clipboard_hotkey": True,  # глобальный хоткей «перевести буфер» (Ctrl+Alt+T)
     "idle_hide": False,        # гасить чат через минуту без новых сообщений
+    "wizard_done": False,      # мастер настройки пройден
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 
@@ -758,6 +759,57 @@ def translate_for_tabs(cfg, meta, body, notify):
             out[prov] = res
             used[prov] = real
     return out, used
+
+
+def addon_source_dir():
+    """Папка с файлами аддона ChatBridge (рядом с exe или в проекте)."""
+    from pathlib import Path
+    for base in (APP_DIR, Path.cwd(), Path(__file__).parent):
+        d = base / "ChatBridge"
+        if (d / "ChatBridge.lua").exists():
+            return d
+    return None
+
+
+def find_addon_targets(root):
+    """Папки Interface\\AddOns под выбранным каталогом WoW."""
+    from pathlib import Path
+    root = Path(root)
+    targets = []
+    if root.name.lower() == "addons":
+        targets.append(root)
+    p = root / "Interface" / "AddOns"
+    if p.is_dir():
+        targets.append(p)
+    try:
+        for sub in root.glob("*/Interface/AddOns"):
+            if sub.is_dir():
+                targets.append(sub)
+    except OSError:
+        pass
+    # уникальные, сохраняя порядок
+    seen, out = set(), []
+    for t in targets:
+        key = str(t).lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(t)
+    return out
+
+
+def install_addon(target_addons):
+    """Скопировать ChatBridge в папку AddOns. Возвращает путь назначения."""
+    import shutil
+    from pathlib import Path
+    src = addon_source_dir()
+    if not src:
+        raise RuntimeError("файлы аддона ChatBridge не найдены рядом с программой")
+    dst = Path(target_addons) / "ChatBridge"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in ("ChatBridge.lua", "ChatBridge.toc", "Bindings.xml"):
+        if (src / name).exists():
+            shutil.copy(src / name, dst / name)
+    return dst
 
 
 def virtual_screen():

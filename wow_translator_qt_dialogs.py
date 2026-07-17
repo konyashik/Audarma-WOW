@@ -205,6 +205,10 @@ class SettingsDialog(Dark):
         hint.setStyleSheet("color:#666;")
         box.addWidget(hint)
 
+        wiz = QPushButton("↻ Мастер настройки (пошаговый гид)")
+        wiz.clicked.connect(lambda: (self.accept(), self.owner.open_wizard()))
+        box.addWidget(wiz)
+
         done = QPushButton("Готово")
         done.clicked.connect(self.accept)
         box.addWidget(done, 0, Qt.AlignCenter)

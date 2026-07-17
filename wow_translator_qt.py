@@ -345,6 +345,12 @@ class Overlay(QWidget):
         self._base_opacity = 1.0
         self.idle_timer = QTimer(self, singleShot=True, interval=60000,
                                  timeout=self._idle_hide)
+        if not self.cfg.get("wizard_done", False):
+            QTimer.singleShot(400, self.open_wizard)
+
+    def open_wizard(self):
+        from wow_translator_qt_wizard import Wizard
+        Wizard(self).exec()
 
     # ---------- гашение чата по бездействию ----------
 

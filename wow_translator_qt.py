@@ -177,15 +177,16 @@ class MessageView(QTextBrowser):
                     r = doc.documentLayout().blockBoundingRect(block)
                     off = self.verticalScrollBar().value()
                     vw = self.viewport().width()
-                    # margin-bottom блока = 6px — не подсвечиваем его
-                    top = r.top() - off
-                    height = r.height() - 6
-                    rect = QRectF(4, top + 1, vw - 8, height - 2)
+                    # r.height() включает margin-bottom(8). Плашка облегает
+                    # текст с отступом 3px сверху/снизу (в межстрочный зазор)
+                    # и 7px по бокам.
+                    top = r.top() - off - 3
+                    rect = QRectF(7, top, vw - 14, r.height() - 2)
                     p = QPainter(self.viewport())
                     p.setRenderHint(QPainter.Antialiasing)
                     p.setBrush(QColor(0x2b, 0x33, 0x50, 235))
                     p.setPen(Qt.NoPen)
-                    p.drawRoundedRect(rect, 7, 7)
+                    p.drawRoundedRect(rect, 8, 8)
                     p.end()
                     break
                 block = block.next()
@@ -896,7 +897,7 @@ class Overlay(QWidget):
         # подсветка выбранного рисуется в MessageView.paintEvent (скруглённая
         # с отступами) — тут только небольшой отступ между сообщениями
         parts = [f'<div style="font-size:{base}pt;line-height:150%;'
-                 f"font-family:'{family}';margin-bottom:6px;{tstyle}\">"]
+                 f"font-family:'{family}';margin-bottom:8px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')
         if (entry["orig"] and shown != body

@@ -164,6 +164,7 @@ class MessageView(QTextBrowser):
     def paintEvent(self, e):
         # скруглённая подсветка выбранного сообщения — под текстом
         from PySide6.QtGui import QPainter, QColor
+        from PySide6.QtCore import QRectF
         uid = getattr(self.owner, "_focus_uid", None)
         if uid is not None:
             doc = self.document()
@@ -173,12 +174,15 @@ class MessageView(QTextBrowser):
                 if MessageView._block_uid(block) == target:
                     r = doc.documentLayout().blockBoundingRect(block)
                     off = self.verticalScrollBar().value()
+                    vw = self.viewport().width()
+                    # margin-bottom блока = 6px — не подсвечиваем его
+                    top = r.top() - off
+                    height = r.height() - 6
+                    rect = QRectF(4, top + 1, vw - 8, height - 2)
                     p = QPainter(self.viewport())
                     p.setRenderHint(QPainter.Antialiasing)
                     p.setBrush(QColor(0x2b, 0x33, 0x50, 235))
                     p.setPen(Qt.NoPen)
-                    rect = r.adjusted(2, -1, -6, -3)
-                    rect.moveTop(rect.top() - off)
                     p.drawRoundedRect(rect, 7, 7)
                     p.end()
                     break

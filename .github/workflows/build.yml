@@ -27,13 +27,11 @@ jobs:
           --hidden-import wow_translator_qt_wizard
           wow_translator_qt.py
       - name: Portable zip
+        shell: pwsh
         run: |
-          mkdir dist/Audarma
-          copy Audarma\*.lua dist\Audarma\
-          copy Audarma\*.toc dist\Audarma\
-          copy Audarma\Bindings.xml dist\Audarma\
-          copy dist\README.txt dist\README.txt 2>NUL || echo skip
-          powershell Compress-Archive -Force -Path dist/Audarma.exe,dist/Audarma -DestinationPath Audarma-portable-windows.zip
+          New-Item -ItemType Directory -Force dist/Audarma | Out-Null
+          Copy-Item Audarma/Audarma.lua, Audarma/Audarma.toc, Audarma/Bindings.xml dist/Audarma/
+          Compress-Archive -Force -Path dist/Audarma.exe, dist/Audarma -DestinationPath Audarma-portable-windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -55,7 +53,13 @@ jobs:
           --name Audarma --icon app_icon.ico
           --hidden-import wow_translator_qt_wizard
           --add-data "Audarma:Audarma"
+          --osx-bundle-identifier io.github.konyashik.audarma
           wow_translator_qt.py
+      - name: Info.plist — описания разрешений
+        run: |
+          PLIST="dist/Audarma.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string 'Audarma управляет чатом игры по вашему запросу.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST" || true
       - name: DMG
         run: |
           brew install create-dmg || true

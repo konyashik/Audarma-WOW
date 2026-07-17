@@ -111,6 +111,8 @@ class MessageView(QTextBrowser):
         self.viewport().setAutoFillBackground(False)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setMouseTracking(True)
+        # без выделения текста мышью — клик = перевод, а не выделение глифов
+        self.setTextInteractionFlags(Qt.NoTextInteraction)
         self.document().setDocumentMargin(8)
         self._load_rt_icons()
         self.verticalScrollBar().valueChanged.connect(

@@ -440,9 +440,11 @@ class Wizard(QDialog):
         self.step_hint.setText("Остальное")
         self._check(box, "Переводить автоматически "
                     "(выкл — оригиналы, перевод по клику)", "auto_translate")
-        self._check(box, "Глобальный хоткей Ctrl+Alt+T — перевести буфер обмена",
+        self._check(box, "Глобальный хоткей — перевести буфер обмена",
                     "clipboard_hotkey",
                     on_change=lambda v: self.owner._register_hotkey())
+        from wow_translator_qt_dialogs import hotkey_row
+        hotkey_row(box, self.owner)
 
         # вкладки
         tnote = QLabel(

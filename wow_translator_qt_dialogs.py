@@ -25,6 +25,59 @@ def header(layout, text):
     layout.addWidget(line)
 
 
+def seq_to_hotkey(seq):
+    """QKeySequence -> {ctrl,alt,shift,meta,key} или None."""
+    from PySide6.QtGui import QKeySequence
+    if seq.isEmpty():
+        return None
+    kc = seq[0]
+    mods = kc.keyboardModifiers() if hasattr(kc, "keyboardModifiers") else \
+        Qt.KeyboardModifiers(int(kc) & int(Qt.KeyboardModifierMask))
+    key = kc.key() if hasattr(kc, "key") else (int(kc) & ~int(
+        Qt.KeyboardModifierMask))
+    keytxt = QKeySequence(key).toString()
+    if not keytxt or keytxt in ("Ctrl", "Alt", "Shift", "Meta"):
+        return None
+    return {
+        "ctrl": bool(mods & Qt.ControlModifier),
+        "alt": bool(mods & Qt.AltModifier),
+        "shift": bool(mods & Qt.ShiftModifier),
+        "meta": bool(mods & Qt.MetaModifier),
+        "key": keytxt.upper(),
+    }
+
+
+def hotkey_row(box, owner):
+    """Строка с QKeySequenceEdit для выбора глобального хоткея."""
+    from PySide6.QtWidgets import QKeySequenceEdit
+    from PySide6.QtGui import QKeySequence
+    row = QHBoxLayout()
+    row.addWidget(QLabel("клавиша хоткея:"))
+    edit = QKeySequenceEdit()
+    try:
+        edit.setMaximumSequenceLength(1)
+    except Exception:
+        pass
+    hk = owner.cfg.get("hotkey")
+    edit.setKeySequence(QKeySequence(core.hotkey_qtstring(hk)))
+    lbl = QLabel(core.hotkey_label(hk))
+    lbl.setStyleSheet("color:#7dd8d8;")
+
+    def changed(seq):
+        d = seq_to_hotkey(seq)
+        if d:
+            owner.cfg["hotkey"] = core.normalize_hotkey(d)
+            core.save_config(owner.cfg)
+            owner._register_hotkey()
+            lbl.setText(core.hotkey_label(owner.cfg["hotkey"]))
+
+    edit.keySequenceChanged.connect(changed)
+    row.addWidget(edit, 1)
+    row.addWidget(lbl)
+    box.addLayout(row)
+    return edit
+
+
 class Dark(QDialog):
     # доставка результата из фонового потока в GUI-поток
     _run_in_gui = Signal(object)
@@ -99,7 +152,7 @@ class SettingsDialog(Dark):
         auto.toggled.connect(auto_changed)
         box.addWidget(auto)
 
-        hk = QCheckBox("Глобальный хоткей Ctrl+Alt+T — перевести буфер обмена "
+        hk = QCheckBox("Глобальный хоткей — перевести буфер обмена "
                        "(скопируй текст, жми хоткей, вставь перевод)")
         hk.setChecked(bool(self.cfg.get("clipboard_hotkey", True)))
 
@@ -110,6 +163,7 @@ class SettingsDialog(Dark):
 
         hk.toggled.connect(hk_changed)
         box.addWidget(hk)
+        hotkey_row(box, self.owner)
         self._lang_row(box, "переводить чат на:", "incoming_target")
         self._lang_row(box, "свои ответы на:", "outgoing_target")
         self.tr_group = QButtonGroup(self)

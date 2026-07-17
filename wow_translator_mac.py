@@ -183,35 +183,22 @@ class MacOcr:
 # ---------- глобальный хоткей (Ctrl+Alt+T) ----------
 
 class MacHotkey:
-    """Ctrl+Option+T через Carbon RegisterEventHotKey."""
+    """Глобальный хоткей через pynput.GlobalHotKeys (нужен Accessibility)."""
 
-    def __init__(self, callback):
+    def __init__(self, callback, combo="<cmd>+<alt>+t"):
         self.callback = callback
-        self._ref = None
-        self._handler = None
+        self.combo = combo
+        self._listener = None
 
     def register(self):
         try:
-            import Quartz
-            import Carbon
-        except Exception as e:
-            log.info("Mac hotkey недоступен: %s", e)
-            return False
-        # реализация через Carbon RegisterEventHotKey; на практике надёжнее
-        # pynput — если Carbon-путь не заведётся, используем его
-        try:
             from pynput import keyboard
-
-            def on_activate():
-                self.callback()
-
-            # Ctrl+Alt+T (Alt == Option на Mac)
             self._listener = keyboard.GlobalHotKeys(
-                {"<ctrl>+<alt>+t": on_activate})
+                {self.combo: self.callback})
             self._listener.start()
             return True
         except Exception as e:
-            log.info("Mac hotkey (pynput) не запущен: %s", e)
+            log.info("Mac hotkey (%s) не запущен: %s", self.combo, e)
             return False
 
     def unregister(self):

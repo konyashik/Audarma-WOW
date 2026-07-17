@@ -58,6 +58,87 @@ def _ver_tuple(s):
     return tuple(int(x) for x in nums[:4]) or (0,)
 
 
+# ---------- глобальный хоткей (кроссплатформенный) ----------
+# Модификаторы — физические клавиши (в Qt отключаем swap Ctrl/Cmd на Mac):
+# ctrl=Control, alt=Option/Alt, shift=Shift, meta=Win/Cmd.
+
+def default_hotkey():
+    if IS_MAC:
+        return {"ctrl": False, "alt": True, "shift": False, "meta": True,
+                "key": "T"}  # Cmd+Option+T
+    return {"ctrl": True, "alt": True, "shift": False, "meta": False,
+            "key": "T"}  # Ctrl+Alt+T
+
+
+def normalize_hotkey(hk):
+    d = default_hotkey()
+    if isinstance(hk, dict) and hk.get("key"):
+        d = {"ctrl": bool(hk.get("ctrl")), "alt": bool(hk.get("alt")),
+             "shift": bool(hk.get("shift")), "meta": bool(hk.get("meta")),
+             "key": str(hk["key"]).upper()[:12]}
+        if not any((d["ctrl"], d["alt"], d["shift"], d["meta"])):
+            d["ctrl"] = True  # хотя бы один модификатор
+    return d
+
+
+def hotkey_label(hk):
+    hk = normalize_hotkey(hk)
+    if IS_MAC:
+        parts = ([("⌃" if hk["ctrl"] else "")] + [("⌥" if hk["alt"] else "")]
+                 + [("⇧" if hk["shift"] else "")] + [("⌘" if hk["meta"] else "")])
+        return "".join(p for p in parts if p) + hk["key"]
+    parts = [n for n, on in (("Ctrl", hk["ctrl"]), ("Alt", hk["alt"]),
+                             ("Shift", hk["shift"]), ("Win", hk["meta"]))
+             if on]
+    return "+".join(parts + [hk["key"]])
+
+
+def hotkey_qtstring(hk):
+    """Строка для QKeySequence: 'Ctrl+Alt+T' (Meta = Cmd/Win)."""
+    hk = normalize_hotkey(hk)
+    parts = [n for n, on in (("Ctrl", hk["ctrl"]), ("Alt", hk["alt"]),
+                             ("Shift", hk["shift"]), ("Meta", hk["meta"]))
+             if on]
+    return "+".join(parts + [hk["key"]])
+
+
+_VK_FKEYS = {f"F{i}": 0x6F + i for i in range(1, 13)}
+
+
+def win_hotkey_parts(hk):
+    """(mods, vk) для RegisterHotKey."""
+    hk = normalize_hotkey(hk)
+    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN = 0x1, 0x2, 0x4, 0x8
+    mods = ((MOD_CONTROL if hk["ctrl"] else 0)
+            | (MOD_ALT if hk["alt"] else 0)
+            | (MOD_SHIFT if hk["shift"] else 0)
+            | (MOD_WIN if hk["meta"] else 0))
+    key = hk["key"]
+    vk = _VK_FKEYS.get(key, ord(key[0]) if key else ord("T"))
+    return mods, vk
+
+
+def mac_hotkey_string(hk):
+    """Строка для pynput.GlobalHotKeys, напр. '<cmd>+<alt>+t'."""
+    hk = normalize_hotkey(hk)
+    mods = []
+    if hk["ctrl"]:
+        mods.append("<ctrl>")
+    if hk["alt"]:
+        mods.append("<alt>")
+    if hk["shift"]:
+        mods.append("<shift>")
+    if hk["meta"]:
+        mods.append("<cmd>")
+    key = hk["key"]
+    key = _MAC_FKEY(key) if key in _VK_FKEYS else key.lower()[:1]
+    return "+".join(mods + [key])
+
+
+def _MAC_FKEY(k):
+    return "<" + k.lower() + ">"
+
+
 def check_update():
     """Есть ли новее релиз на GitHub. Возвращает {version, url, asset} или None."""
     import requests
@@ -163,7 +244,8 @@ DEFAULT_CONFIG = {
     "mutes": [],               # [{words: [...], on: True}] — скрывать сообщения
     "mutes_enabled": True,     # общий выключатель фильтра (кнопка-воронка)
     "autohide_bar": True,      # прятать верхние кнопки, пока мышь не на окне
-    "clipboard_hotkey": True,  # глобальный хоткей «перевести буфер» (Ctrl+Alt+T)
+    "clipboard_hotkey": True,  # включён ли глобальный хоткей «перевести буфер»
+    "hotkey": None,            # {ctrl,alt,shift,meta,key} — сочетание клавиш
     "idle_hide": False,        # гасить чат через минуту без новых сообщений
     "wizard_done": False,      # мастер настройки пройден
     "skip_update_version": "", # версия обновления, которую пропустили
@@ -312,6 +394,7 @@ def load_config():
     saved = cfg.get("channels") or {}
     cfg["channels"] = {key: bool(saved.get(key, True)) for key, _ in CHANNEL_TYPES}
     cfg["custom_channels"] = dict(cfg.get("custom_channels") or {})
+    cfg["hotkey"] = normalize_hotkey(cfg.get("hotkey"))
     styles = cfg.get("chat_styles") if isinstance(cfg.get("chat_styles"), dict) else {}
     cfg["chat_styles"] = {
         k: {"bold": bool(v.get("bold")), "italic": bool(v.get("italic"))}

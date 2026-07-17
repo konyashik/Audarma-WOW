@@ -435,32 +435,33 @@ class Overlay(QWidget):
         self._fade.start()
 
     def _register_hotkey(self):
-        """Ctrl+Alt+T глобально: перевести буфер обмена и положить обратно."""
+        """Глобальный хоткей: перевести буфер обмена и положить обратно."""
         on = self.cfg.get("clipboard_hotkey", True)
+        hk = self.cfg.get("hotkey")
+        label = core.hotkey_label(hk)
         if core.IS_MAC:
-            hk = getattr(self, "_mac_hotkey", None)
-            if hk:
-                hk.unregister()
+            old = getattr(self, "_mac_hotkey", None)
+            if old:
+                old.unregister()
                 self._mac_hotkey = None
             if on:
                 import wow_translator_mac as mac
-                # колбэк из чужого потока -> в GUI через очередь
+                combo = core.mac_hotkey_string(hk)
                 self._mac_hotkey = mac.MacHotkey(
-                    lambda: self.q.put(("hotkey", None)))
+                    lambda: self.q.put(("hotkey", None)), combo)
                 ok = self._mac_hotkey.register()
-                core.log.info("Mac хоткей Ctrl+Alt+T: %s",
+                core.log.info("Mac хоткей %s: %s", label,
                               "ок" if ok else "нужен доступ Accessibility")
             return
-        import ctypes
         try:
             hwnd = int(self.winId())
             core.user32.UnregisterHotKey(hwnd, self._hotkey_id)
             if on:
-                MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x1, 0x2, 0x4000
+                mods, vk = core.win_hotkey_parts(hk)
+                MOD_NOREPEAT = 0x4000
                 ok = core.user32.RegisterHotKey(
-                    hwnd, self._hotkey_id,
-                    MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, ord("T"))
-                core.log.info("глобальный хоткей Ctrl+Alt+T: %s",
+                    hwnd, self._hotkey_id, mods | MOD_NOREPEAT, vk)
+                core.log.info("глобальный хоткей %s: %s", label,
                               "ок" if ok else "занят другим приложением")
         except Exception as e:
             core.log.warning("хоткей не зарегистрирован: %s", e)
@@ -1619,6 +1620,10 @@ class Overlay(QWidget):
 
 
 def main():
+    # на macOS Qt по умолчанию меняет местами Ctrl и Cmd — отключаем, чтобы
+    # модификаторы в настройках хоткея были физическими
+    from PySide6.QtCore import QCoreApplication
+    QCoreApplication.setAttribute(Qt.AA_MacDontSwapCtrlAndMeta, True)
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)  # живём в трее, пока не «Выход»
     win = Overlay()

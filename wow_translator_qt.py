@@ -177,11 +177,10 @@ class MessageView(QTextBrowser):
                     r = doc.documentLayout().blockBoundingRect(block)
                     off = self.verticalScrollBar().value()
                     vw = self.viewport().width()
-                    # r.height() включает margin-bottom(8). Плашка облегает
-                    # текст с отступом 3px сверху/снизу (в межстрочный зазор)
-                    # и 7px по бокам.
-                    top = r.top() - off - 3
-                    rect = QRectF(7, top, vw - 14, r.height() - 2)
+                    # r даёт габариты ТЕКСТА (left=documentMargin=8, height без
+                    # margin). Расширяем наружу: отступ 5px слева/справа,
+                    # 4px сверху/снизу (заходит в межстрочный зазор 8px).
+                    rect = QRectF(3, r.top() - off - 4, vw - 6, r.height() + 8)
                     p = QPainter(self.viewport())
                     p.setRenderHint(QPainter.Antialiasing)
                     p.setBrush(QColor(0x2b, 0x33, 0x50, 235))

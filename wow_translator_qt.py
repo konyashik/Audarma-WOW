@@ -523,8 +523,7 @@ class Overlay(QWidget):
             for x in self._chrome_widgets():
                 if not x.isVisible():
                     x.show()
-            for v in self.views:
-                v.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            self._set_scrollbar_visible(True)
             self._hover_in = None
             return
         inside = (self.isVisible()
@@ -533,13 +532,21 @@ class Overlay(QWidget):
             self._hover_in = inside
             for x in self._chrome_widgets():
                 x.setVisible(inside)
-            # скроллбар виден только при наведении
-            policy = (Qt.ScrollBarAsNeeded if inside
-                      else Qt.ScrollBarAlwaysOff)
-            for v in self.views:
-                v.setVerticalScrollBarPolicy(policy)
+            # ползунок прячем только визуально (место зарезервировано —
+            # ширина не меняется, контент не дёргается)
+            self._set_scrollbar_visible(inside)
         if inside:  # мышь на окне — держим чат живым
             self._note_activity()
+
+    def _set_scrollbar_visible(self, visible):
+        # ползунок виден/прозрачен через цвет, а не через политику показа
+        handle = "#3a3a46" if visible else "transparent"
+        hover = "#4a4a5a" if visible else "transparent"
+        css = (f"QScrollBar::handle:vertical{{background:{handle};"
+               "border-radius:2px;min-height:24px;}"
+               f"QScrollBar::handle:vertical:hover{{background:{hover};}}")
+        for v in self.views:
+            v.verticalScrollBar().setStyleSheet(css)
 
     def _gemini_in_use(self):
         if not (self.cfg.get("gemini_api_keys")

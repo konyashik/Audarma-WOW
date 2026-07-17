@@ -65,7 +65,7 @@ QSlider::groove:horizontal {{ height: 4px; background: {PANEL}; border-radius: 2
 QSlider::handle:horizontal {{
     width: 12px; margin: -5px 0; border-radius: 6px; background: #8a93c4;
 }}
-QScrollBar:vertical {{ background: transparent; width: 5px; margin: 3px 2px 3px 4px; }}
+QScrollBar:vertical {{ background: transparent; width: 6px; margin: 3px 0 3px 0; }}
 QScrollBar::handle:vertical {{ background: #3a3a46; border-radius: 2px; min-height: 24px; }}
 QScrollBar::handle:vertical:hover {{ background: #4a4a5a; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}

@@ -895,8 +895,8 @@ class Overlay(QWidget):
         tstyle = self._type_style(mtype)
         # подсветка выбранного рисуется в MessageView.paintEvent (скруглённая
         # с отступами) — тут только небольшой отступ между сообщениями
-        parts = [f'<div style="font-size:{base}pt;line-height:150%;'
-                 f"font-family:'{family}';margin-bottom:8px;"
+        parts = [f'<div style="font-size:{base}pt;line-height:125%;'
+                 f"font-family:'{family}';margin-bottom:5px;"
                  f"margin-left:3px;{tstyle}\">"]
         parts.append(
             f'<a href="m:{uid}" style="color:{color};text-decoration:none">▌ </a>')

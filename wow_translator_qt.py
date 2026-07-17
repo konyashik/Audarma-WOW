@@ -1529,7 +1529,7 @@ class Overlay(QWidget):
         self.cfg["tabs"].append({
             "name": f"Вкладка {len(self.cfg['tabs']) + 1}",
             "types": [k for k, _ in core.CHANNEL_TYPES],
-            "channels": [], "translator": None,
+            "channels": [], "translator": "google",  # по умолчанию Google
         })
         core.save_config(self.cfg)
         self._make_view()

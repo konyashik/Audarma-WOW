@@ -290,7 +290,9 @@ def load_config():
                 if t.get("translator") in ("google", "deepl", "gemini") else None,
             })
     if not tabs:
-        tabs = [{"name": "Все", "types": list(all_types), "channels": []}]
+        # общий чат по умолчанию на Google — не тратит лимит Gemini на весь поток
+        tabs = [{"name": "Все", "types": list(all_types), "channels": [],
+                 "translator": "google"}]
     cfg["tabs"] = tabs
     # миграция старого bool-режима капли в трёхпозиционный
     cfg["ghost"] = 2 if cfg.get("ghost") is True else int(cfg.get("ghost") or 0) % 3

@@ -204,6 +204,16 @@ class Wizard(QDialog):
 
     def _step_translator(self, box):
         self.step_hint.setText("Чем переводить")
+        note = QLabel(
+            "Общий чат по умолчанию переводится через Google (бесплатно, без "
+            "лимитов). Переводчик отдельной вкладки меняется правым кликом по "
+            "ней — но вешать Gemini на людный канал не стоит: лимит одного "
+            "ключа ~1500 сообщений в сутки.")
+        note.setWordWrap(True)
+        note.setStyleSheet(
+            "background:#2a2f1a;color:#d8c98a;border:1px solid #4a4420;"
+            "border-radius:5px;padding:7px;margin-bottom:4px;")
+        box.addWidget(note)
         self.tr_group = QButtonGroup(self)
         for val, label in (
             ("google", "Google Translate — быстро, без ключа"),
@@ -433,6 +443,23 @@ class Wizard(QDialog):
         self._check(box, "Глобальный хоткей Ctrl+Alt+T — перевести буфер обмена",
                     "clipboard_hotkey",
                     on_change=lambda v: self.owner._register_hotkey())
+
+        # вкладки
+        tnote = QLabel(
+            "Вкладки фильтруют чат по каналам. У каждой вкладки по умолчанию "
+            "переводчик Google; для отдельной вкладки (рейд, личка) можно "
+            "включить Gemini правым кликом по ней — там качество важнее, а "
+            "сообщений мало.")
+        tnote.setWordWrap(True)
+        tnote.setStyleSheet("color:#7f7f8c;margin-top:6px;")
+        box.addWidget(tnote)
+        trow = QHBoxLayout()
+        addtab = QPushButton("＋ Создать вкладку…")
+        addtab.setStyleSheet(f"background:{ACCENT};")
+        addtab.clicked.connect(self.owner.add_tab)
+        trow.addWidget(addtab)
+        trow.addStretch(1)
+        box.addLayout(trow)
 
         box.addWidget(QLabel("Язык перевода чата (код: ru, en, de…):"))
         lrow = QHBoxLayout()

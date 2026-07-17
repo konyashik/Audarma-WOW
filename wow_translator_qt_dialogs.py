@@ -209,6 +209,38 @@ class SettingsDialog(Dark):
         wiz.clicked.connect(lambda: (self.accept(), self.owner.open_wizard()))
         box.addWidget(wiz)
 
+        urow = QHBoxLayout()
+        ver = QLabel(f"Audarma {core.APP_VERSION}")
+        ver.setStyleSheet("color:#666;")
+        urow.addWidget(ver)
+        urow.addStretch(1)
+        upd = QPushButton("Проверить обновления")
+        self._upd_lbl = QLabel("")
+        self._upd_lbl.setStyleSheet("color:#7f7f8c;")
+
+        def check():
+            self._upd_lbl.setText("проверяю…")
+
+            def work():
+                info = core.check_update()
+
+                def apply():
+                    if info:
+                        self._upd_lbl.setText(f"есть {info['version']}!")
+                        self._upd_lbl.setStyleSheet("color:#58c470;")
+                        self.owner._show_update(info)
+                    else:
+                        self._upd_lbl.setText("актуальная версия")
+                        self._upd_lbl.setStyleSheet("color:#7f7f8c;")
+                self._run_in_gui.emit(apply)
+
+            threading.Thread(target=work, daemon=True).start()
+
+        upd.clicked.connect(check)
+        urow.addWidget(self._upd_lbl)
+        urow.addWidget(upd)
+        box.addLayout(urow)
+
         done = QPushButton("Готово")
         done.clicked.connect(self.accept)
         box.addWidget(done, 0, Qt.AlignCenter)

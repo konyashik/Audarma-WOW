@@ -17,3 +17,6 @@ WowTranslator/
 translator.log
 translator.log.*
 Audarma.zip
+
+Output/
+AudarmaSetup*.exe

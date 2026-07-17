@@ -347,10 +347,40 @@ class Overlay(QWidget):
                                  timeout=self._idle_hide)
         if not self.cfg.get("wizard_done", False):
             QTimer.singleShot(400, self.open_wizard)
+        QTimer.singleShot(2500, self._check_update_async)
 
     def open_wizard(self):
         from wow_translator_qt_wizard import Wizard
         Wizard(self).exec()
+
+    def _check_update_async(self):
+        def work():
+            info = core.check_update()
+            if info:
+                self.q.put(("update", info))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_update(self, info):
+        from PySide6.QtWidgets import QMessageBox
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtCore import QUrl
+        if info["version"] == self.cfg.get("skip_update_version"):
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle("Обновление Audarma")
+        box.setText(f"Доступна новая версия {info['version']}.\n"
+                    f"Установлена {core.APP_VERSION}.")
+        box.setStyleSheet(self.styleSheet() + "QMessageBox{background:#141419;}")
+        dl = box.addButton("Скачать", QMessageBox.AcceptRole)
+        box.addButton("Позже", QMessageBox.RejectRole)
+        skip = box.addButton("Пропустить эту версию", QMessageBox.DestructiveRole)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is dl:
+            QDesktopServices.openUrl(QUrl(info.get("asset") or info["url"]))
+        elif clicked is skip:
+            self.cfg["skip_update_version"] = info["version"]
+            core.save_config(self.cfg)
 
     # ---------- гашение чата по бездействию ----------
 
@@ -1162,6 +1192,8 @@ class Overlay(QWidget):
                         f"в буфере: {target['cmd']} … — в игре хоткей "
                         "Audarma и Ctrl+V" if target else
                         "скопировано — в игре хоткей Audarma и Ctrl+V")
+                elif kind == "update":
+                    self._show_update(item[1])
                 elif kind == "clip_done":
                     res, target = item[1], item[2]
                     QGuiApplication.clipboard().setText(res)

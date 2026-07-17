@@ -48,10 +48,45 @@ from PIL import Image, ImageChops, ImageDraw, ImageGrab, ImageOps, ImageTk
 
 log = logging.getLogger("wowtr")
 
+APP_VERSION = "1.0.0"
+GITHUB_REPO = "konyashik/Audarma-WOW"
+RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
+
+
+def _ver_tuple(s):
+    nums = re.findall(r"\d+", s or "")
+    return tuple(int(x) for x in nums[:4]) or (0,)
+
+
+def check_update():
+    """Есть ли новее релиз на GitHub. Возвращает {version, url, asset} или None."""
+    import requests
+    try:
+        r = requests.get(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+            timeout=10, headers={"Accept": "application/vnd.github+json"})
+    except Exception as e:
+        log.info("проверка обновлений не удалась: %s", e)
+        return None
+    if r.status_code != 200:
+        return None
+    data = r.json()
+    latest = data.get("tag_name", "")
+    if _ver_tuple(latest) <= _ver_tuple(APP_VERSION):
+        return None
+    asset = None
+    for a in data.get("assets", []):
+        name = a.get("name", "").lower()
+        if name.endswith(".exe") or name.endswith(".zip"):
+            asset = a.get("browser_download_url")
+            break
+    return {"version": latest, "url": data.get("html_url") or RELEASES_URL,
+            "asset": asset}
+
 
 def setup_logging(debug=False):
     """Файловый лог рядом с конфигом: translator.log (ротация 500 КБ x2)."""
-    path = APP_DIR / "translator.log"
+    path = DATA_DIR / "translator.log"
     handler = logging.handlers.RotatingFileHandler(
         path, maxBytes=500_000, backupCount=2, encoding="utf-8")
     handler.setFormatter(logging.Formatter(
@@ -62,12 +97,33 @@ def setup_logging(debug=False):
     root.setLevel(logging.DEBUG if debug else logging.INFO)
     log.info("=== запуск, debug=%s ===", debug)
 
-# в собранном exe (PyInstaller) конфиг живёт рядом с exe, не во временной папке
+# APP_DIR — где лежит exe (рядом файлы аддона). DATA_DIR — куда пишем конфиг
+# и логи: рядом с exe для portable, в %LOCALAPPDATA%\Audarma при установке
+# в Program Files (иначе нет прав на запись).
 if getattr(sys, "frozen", False):
     APP_DIR = Path(sys.executable).parent
+    _pf = os.environ.get("ProgramFiles", ""), os.environ.get(
+        "ProgramFiles(x86)", "")
+    _in_pf = any(p and str(APP_DIR).lower().startswith(p.lower()) for p in _pf)
+    if _in_pf:
+        DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or APP_DIR) / "Audarma"
+    else:
+        DATA_DIR = APP_DIR
 else:
-    APP_DIR = Path(__file__).parent
-CONFIG_PATH = APP_DIR / "config.json"
+    APP_DIR = DATA_DIR = Path(__file__).parent
+try:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    DATA_DIR = APP_DIR
+CONFIG_PATH = DATA_DIR / "config.json"
+# миграция portable-конфига рядом с exe -> в DATA_DIR при первом запуске
+if DATA_DIR != APP_DIR and not CONFIG_PATH.exists() \
+        and (APP_DIR / "config.json").exists():
+    try:
+        import shutil as _sh
+        _sh.copy(APP_DIR / "config.json", CONFIG_PATH)
+    except OSError:
+        pass
 
 DEFAULT_CONFIG = {
     "source": "ocr",           # "ocr" (снимки экрана) или "log" (WoWChatLog.txt)
@@ -104,6 +160,7 @@ DEFAULT_CONFIG = {
     "clipboard_hotkey": True,  # глобальный хоткей «перевести буфер» (Ctrl+Alt+T)
     "idle_hide": False,        # гасить чат через минуту без новых сообщений
     "wizard_done": False,      # мастер настройки пройден
+    "skip_update_version": "", # версия обновления, которую пропустили
     "pinned": False,           # булавка: прятаться, когда игра не активна
 }
 
